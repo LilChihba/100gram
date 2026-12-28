@@ -81,6 +81,22 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         return result;
     }
 
+    // The upstream application does not opt all screens into Android's automatic RTL mirroring.
+    // These small layouts use physical positions derived from Telegram's active locale instead.
+    private static boolean rtl() { return LocaleController.isRTL; }
+    private static int startGravity() { return rtl() ? Gravity.RIGHT : Gravity.LEFT; }
+    private static int endGravity() { return rtl() ? Gravity.LEFT : Gravity.RIGHT; }
+    private static void edges(View v, int start, int top, int end, int bottom) {
+        v.setPadding(dp(rtl() ? end : start), dp(top), dp(rtl() ? start : end), dp(bottom));
+    }
+    private static void margins(android.view.ViewGroup.MarginLayoutParams lp, int start, int end) {
+        lp.leftMargin = dp(rtl() ? end : start);
+        lp.rightMargin = dp(rtl() ? start : end);
+    }
+    private static void next(LinearLayout layout, View child, LinearLayout.LayoutParams lp) {
+        layout.addView(child, rtl() ? 0 : -1, lp);
+    }
+
     private int color(Tone t) { return palette[t.ordinal()]; }
 
     private void readPalette() {
@@ -117,7 +133,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         ScrollView scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
-        scroll.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        scroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         bind(() -> scroll.setBackgroundColor(color(Tone.BACKGROUND)));
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -135,7 +151,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
             ((FrameLayout) barContent.getParent()).removeView(barContent);
         }
         barContent = new FrameLayout(context);
-        barContent.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        barContent.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         int rowHeight = context.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 48 : 54;
         actionBar.addView(barContent, new FrameLayout.LayoutParams(MATCH, dp(rowHeight), Gravity.BOTTOM));
         bind(() -> actionBar.setBackgroundColor(color(Tone.BACKGROUND)));
@@ -144,7 +160,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         back.setScaleType(ImageView.ScaleType.CENTER);
         back.setPadding(0, 0, 0, 0);
         back.setImageResource(R.drawable.hg_hub_back);
-        if (LocaleController.isRTL) back.setScaleX(-1);
+        if (rtl()) back.setScaleX(-1);
         back.setFocusable(true);
         back.setContentDescription(getString(R.string.AccDescrGoBack));
         back.setOnClickListener(v -> finishFragment());
@@ -156,19 +172,18 @@ public final class HundredGramSettingsActivity extends BaseFragment {
             touch.setColor(ColorStateList.valueOf(color(Tone.PRESS)));
             back.setColorFilter(color(Tone.INK));
         });
-        FrameLayout.LayoutParams button = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.CENTER_VERTICAL);
-        button.setMarginStart(dp(9));
+        FrameLayout.LayoutParams button = new FrameLayout.LayoutParams(dp(48), dp(48), startGravity() | Gravity.CENTER_VERTICAL);
+        margins(button, 9, 0);
         barContent.addView(back, button);
 
         if (page != Page.HOME) {
             TextView title = label(context, getString(page.label), 20, Tone.INK, true);
-            title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            title.setGravity(startGravity() | Gravity.CENTER_VERTICAL);
             title.setSingleLine(true);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             heading(title);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(MATCH, MATCH);
-            lp.setMarginStart(dp(62));
-            lp.setMarginEnd(dp(62));
+            margins(lp, 62, 62);
             barContent.addView(title, lp);
         }
     }
@@ -267,7 +282,9 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         TextView result = new TextView(context);
         result.setText(text);
         result.setTextSize(sp);
-        result.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        result.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        result.setTextDirection(rtl() ? View.TEXT_DIRECTION_FIRST_STRONG_RTL : View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+        result.setGravity(startGravity() | Gravity.CENTER_VERTICAL);
         if (medium) result.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         bind(() -> result.setTextColor(color(tone)));
         return result;
@@ -275,14 +292,14 @@ public final class HundredGramSettingsActivity extends BaseFragment {
 
     private void section(int title) {
         TextView header = label(body.getContext(), getString(title), 14, Tone.ACCENT, true);
-        header.setPaddingRelative(dp(14), dp(14), dp(14), dp(7));
+        edges(header, 14, 14, 14, 7);
         heading(header);
         body.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
     private void caption(int res) {
         TextView note = label(body.getContext(), getString(res), 14, Tone.SOFT, false);
-        note.setPaddingRelative(dp(14), dp(6), dp(14), dp(5));
+        edges(note, 14, 6, 14, 5);
         body.addView(note, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
@@ -309,7 +326,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         bind(() -> line.setBackgroundColor(color(Tone.LINE)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, 1);
-        lp.setMarginStart(dp(start));
+        margins(lp, start, 0);
         card.addView(line, lp);
     }
 
@@ -331,25 +348,26 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         image.setImageResource(icon);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         bind(() -> image.setColorFilter(color(Tone.SOFT)));
-        row.addView(image, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        next(row, image, new LinearLayout.LayoutParams(dp(24), dp(24)));
         TextView title = label(c, getString(res), 16, Tone.INK, false);
-        title.setPaddingRelative(dp(16), dp(9), 0, dp(9));
+        edges(title, 16, 9, 0, 9);
         title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1));
+        next(row, title, new LinearLayout.LayoutParams(0, WRAP, 1));
         if (trailingValue != 0) {
             TextView value = label(c, getString(trailingValue), 14, Tone.ACCENT, false);
-            value.setPaddingRelative(dp(8), dp(9), 0, dp(9));
-            value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            edges(value, 8, 9, 0, 9);
+            value.setGravity(endGravity() | Gravity.CENTER_VERTICAL);
             value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            row.addView(value, new LinearLayout.LayoutParams(WRAP, WRAP));
+            next(row, value, new LinearLayout.LayoutParams(WRAP, WRAP));
         }
     }
 
     private LinearLayout row(LinearLayout card) {
         LinearLayout row = new LinearLayout(card.getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPaddingRelative(dp(16), 0, dp(16), 0);
+        edges(row, 16, 0, 16, 0);
         row.setMinimumHeight(dp(52));
         card.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
         return row;
@@ -363,8 +381,8 @@ public final class HundredGramSettingsActivity extends BaseFragment {
             // Disabled previews are not widgets: TalkBack can read the labels; no fake switch or slider actions.
             row.setEnabled(false);
             TextView name = label(group.getContext(), getString(id), 16, Tone.SOFT, false);
-            name.setPaddingRelative(0, dp(9), dp(8), dp(9));
-            row.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1));
+            edges(name, 0, 9, 8, 9);
+            next(row, name, new LinearLayout.LayoutParams(0, WRAP, 1));
             if (id == R.string.hg_hub_custom_colors) {
                 for (int i = 0; i < 3; i++) dot(row, i);
             } else if (id == R.string.hg_hub_spy_storage) {
@@ -373,12 +391,12 @@ public final class HundredGramSettingsActivity extends BaseFragment {
                 GradientDrawable line = shape(color(Tone.LINE), 2);
                 bind(() -> line.setColor(color(Tone.LINE)));
                 rule.setBackground(line);
-                row.addView(rule, new LinearLayout.LayoutParams(dp(44), dp(3)));
+                next(row, rule, new LinearLayout.LayoutParams(dp(44), dp(3)));
             } else {
                 // A short, neutral dash means unavailable; never render a fabricated on/off value.
                 TextView unavailable = label(group.getContext(), "\u2014", 16, Tone.SOFT, false);
                 unavailable.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                row.addView(unavailable);
+                next(row, unavailable, new LinearLayout.LayoutParams(WRAP, WRAP));
             }
         }
     }
@@ -389,8 +407,8 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         v.setBackground(shape(hues[i], 6));
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(12), dp(12));
-        size.setMarginStart(dp(4));
-        row.addView(v, size);
+        margins(size, 4, 0);
+        next(row, v, size);
     }
 
     @Override public void clearViews() {
