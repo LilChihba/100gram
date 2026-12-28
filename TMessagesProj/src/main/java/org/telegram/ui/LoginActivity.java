@@ -2501,7 +2501,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             int bottomMargin = 72;
             if (activityMode == MODE_LOGIN && !newAccount) {
-                TextView pluginsEntry = org.telegram.ui.hundredgram.PluginManagerActivity.entry(context, () -> org.telegram.ui.hundredgram.PluginManagerActivity.open(getParentActivity()));
+                TextView pluginsEntry = org.telegram.ui.hundredgram.PluginManagerActivity.entry(context, () -> presentFragment(new HundredGramSettingsActivity()));
+                pluginsEntry.setText(org.telegram.messenger.LocaleController.getString(R.string.HgNavModEntry));
                 addView(pluginsEntry, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48, Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
                 bottomMargin -= 48;
             }
