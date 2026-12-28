@@ -3,6 +3,7 @@
 import argparse
 import base64
 import contextlib
+import collections
 import hashlib
 import pathlib
 import re
@@ -800,7 +801,10 @@ class Lab:
         outside=self.sample((.003,(rect[1]+(rect[3]-rect[1])*.25)/vh,.022,(rect[1]+(rect[3]-rect[1])*.75)/vh))
         info_share=self.gray_ratio(info,24,3)
         outer_share=self.gray_ratio(outside,16,3)
-        print("Profile info card #181818 ratio %.3f, outer #101010 ratio %.3f"%(info_share,outer_share),flush=True)
+        hist=collections.Counter(info)
+        top=hist.most_common(4)
+        print("PROFILE INFO central blank pixels %s; #181818 share %.3f; #232323 share %.3f; outer #101010 %.3f" %
+              (top,info_share,self.gray_ratio(info,35,3),outer_share),flush=True)
         check(info_share>.45 and outer_share>.45, "Profile info card and canvas are not distinctly graphite")
 
     def verify_artwork(self, music):
@@ -828,13 +832,71 @@ class Lab:
         print("PASS distinct music gradient sample",top,bottom,flush=True)
         return rect
 
+    def describe_rgb(self,name,region):
+        points=self.sample(region)
+        hist=collections.Counter(points)
+        print("PROFILE REGION %s top=%s gray24=%.3f gray35=%.3f"%(name,hist.most_common(3),
+              self.gray_ratio(points,24,3),self.gray_ratio(points,35,3)),flush=True)
+
+    def untapped_sibling_samples(self,username_rect,calendar_rect):
+        # The real text node may be narrow; sample the empty middle of its
+        # horizontal section rather than its glyphs. No previous tap/focus.
+        w,h=self.viewport[2:]
+        def row_region(rect):
+            return (.46,(rect[1]+(rect[3]-rect[1])*.25)/h,.68,
+                    (rect[1]+(rect[3]-rect[1])*.75)/h)
+        self.describe_rgb("untapped username row",row_region(username_rect))
+        phone=self.nodes(r"(?s).*(?:555[^0-9]*0100|12025550100).*")
+        if phone:
+            self.describe_rgb("untapped synthetic phone row",row_region(phone[0][0]))
+        right=min(w*.969,calendar_rect[2]+w*.018)
+        if right>calendar_rect[2]+1:
+            self.describe_rgb("untapped right-of-calendar gutter",
+                              (calendar_rect[2]/w,(calendar_rect[1]+(calendar_rect[3]-calendar_rect[1])*.26)/h,
+                               right/w,(calendar_rect[1]+(calendar_rect[3]-calendar_rect[1])*.74)/h))
+
+    def probe_frame(self):
+        raw=self.run("exec-out","screencap")
+        w,h,fmt=struct.unpack_from("<III",raw)
+        off=len(raw)-4*w*h
+        check(fmt in (1,2) and off in (12,16) and w>100 and h>100,"Unsupported probe framebuffer")
+        return w,h,off,raw
+
+    @staticmethod
+    def changed_fraction(before,after,region):
+        w,h,off,a=before
+        check(after[:2]==(w,h),"Framebuffer dimensions changed during exact calendar click")
+        off2,b=after[2:]
+        x0,y0,x1,y1=region
+        changed=total=0
+        for y in range(max(0,int(h*y0)),min(h,int(h*y1)),max(1,h//160)):
+            for x in range(max(0,int(w*x0)),min(w,int(w*x1)),max(1,w//160)):
+                k=4*(y*w+x)
+                changed+=max(abs(a[off+k+i]-b[off2+k+i]) for i in range(3))>18
+                total+=1
+        return changed/max(total,1)
+
     def check_calendar_tooltip(self, rect, expected, shot):
         # Final profile tooltip is an in-tree, accessible anchored overlay, not
         # a non-focusable external PopupWindow. Do not accept an announcement
         # alone: the visible message itself must be rendered and accessible.
         check(not self.nodes(expected),"Registration message visible before tapping")
-        self.shell("input","tap",str((rect[0]+rect[2])//2),str((rect[1]+rect[3])//2))
-        time.sleep(.35)
+        self.capture(shot+"-before")
+        before=self.probe_frame()
+        w,h=before[:2]
+        density=re.findall(r"density:\s*(\d+)",self.shell("wm","density"),re.I)
+        scale=int(density[-1])/160 if density else 1
+        cx,cy=(rect[0]+rect[2])//2,(rect[1]+rect[3])//2
+        print("CALENDAR exact center fractions %.3f,%.3f size %.1fx%.1f dp"%(cx/w,cy/h,(rect[2]-rect[0])/scale,(rect[3]-rect[1])/scale),flush=True)
+        started=time.monotonic()
+        self.shell("input","tap",str(cx),str(cy))
+        time.sleep(.45)
+        after=self.probe_frame()
+        elapsed=time.monotonic()-started
+        anchor_region=(max(0,rect[0]/w-.78),max(0,rect[1]/h-.23),min(1,rect[2]/w+.04),min(1,rect[3]/h+.25))
+        print("CALENDAR framebuffer delta anchor %.6f whole %.6f after %.3fs"%(
+              self.changed_fraction(before,after,anchor_region),
+              self.changed_fraction(before,after,(0,0,1,1)),elapsed),flush=True)
         self.capture(shot)
         hint,_=self.wait(expected,seconds=6)
         tree=self.screen()
@@ -857,6 +919,53 @@ class Lab:
               "Tapping contextual registration text did not dismiss it back to this profile")
         print("PASS calendar reveals and dismisses in-tree contextual registration message",flush=True)
 
+    def diagnose_calendar_middle(self,expected,shot):
+        """One diagnostic only after failed direct tap. Never convert failure to pass."""
+        rect,node=self.wait(self.CALENDAR,enabled=True)
+        w,h=self.viewport[2:]
+        cy=(rect[1]+rect[3])/2/h
+        if cy>.65 or cy<.45:
+            # Scroll the list region, avoiding root navigation/chrome, to move
+            # the same calendar toward an unobstructed middle-of-screen area.
+            a,b=(.72,.42) if cy>.65 else (.42,.72)
+            self.shell("input","swipe",str(w//2),str(int(h*a)),str(w//2),str(int(h*b)),"350")
+            time.sleep(.6)
+            rect,node=self.wait(self.CALENDAR,enabled=True)
+        check(node.get("clickable")=="true" and node.get("class")=="android.widget.ImageButton",
+              "Middle diagnostic did not find the same actionable calendar")
+        cx,cy=(rect[0]+rect[2])//2,(rect[1]+rect[3])//2
+        print("CALENDAR MID diagnostic center fractions %.3f,%.3f"%(cx/w,cy/h),flush=True)
+        before=self.probe_frame()
+        cmd=self.adb+["shell","timeout","4","uiautomator","events"]
+        proc=sp.Popen(cmd,stdout=sp.PIPE,stderr=sp.STDOUT)
+        output=b""
+        try:
+            time.sleep(.65)
+            self.shell("input","tap",str(cx),str(cy))
+            time.sleep(.45)
+            after=self.probe_frame()
+            self.capture(shot+"-mid")
+            print("CALENDAR MID whole framebuffer delta %.6f"%self.changed_fraction(before,after,(0,0,1,1)),flush=True)
+            try:
+                output,_=proc.communicate(timeout=6)
+            except sp.TimeoutExpired:
+                proc.kill()
+                output,_=proc.communicate(timeout=3)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=3)
+        # Only sanitized booleans; never log raw event payloads.
+        lines=output.decode(errors="replace").splitlines()
+        click=any(PKG in line and "TYPE_VIEW_CLICKED" in line and "ImageButton" in line and
+                  re.search(r"Registration date|Дата регистрации",line,re.I) for line in lines)
+        announce=any(PKG in line and "TYPE_ANNOUNCEMENT" in line and re.search(expected,line,re.I) for line in lines)
+        activity=any("TYPE_" in line for line in lines)
+        tree=self.screen()
+        visible=bool(self.nodes(expected,tree))
+        print("CALENDAR MID event-stream-observed=%s exact-imagebutton-click=%s announcement=%s visible-message=%s" %
+              (activity,click,announce,visible),flush=True)
+
     def profile(self, metadata=False, estimated=False):
         self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
         self.wait(r"UI Fixture(?:[, ].*)?")
@@ -865,7 +974,8 @@ class Lab:
         check(node.get("clickable")=="true", "Numeric Telegram ID has no accessible copy action")
         check(user_rect[1]<rect[1],"Telegram ID row is not below the username")
         calendar_rect,calendar_node=self.wait(self.CALENDAR,enabled=True)
-        check(calendar_node.get("clickable")=="true","Calendar is not an independent accessible action")
+        check(calendar_node.get("clickable")=="true" and calendar_node.get("class")=="android.widget.ImageButton",
+              "Calendar is not an independent accessible ImageButton action")
         check(calendar_rect[0]>=rect[2]-8 and abs((calendar_rect[1]+calendar_rect[3])-(rect[1]+rect[3]))<max(1,rect[3]-rect[1]),
               "Registration calendar is not independently aligned to the right of ID")
         # A registration date must never be shown in a separate row before the tap.
@@ -876,6 +986,34 @@ class Lab:
                        r"|Вы создали свой аккаунт примерно[^0-9]*декабр[^0-9]*2013.*Оценка по открытым диапазонам Telegram ID.*несколько месяцев).*")
         check(not self.nodes(registration_text) and not self.nodes(unknown_text) and not self.nodes(estimate_text),
               "Calendar date or unavailable message is already visible without tapping")
+        failures=[]
+        # Take exact palette measurement before any calendar tap/ripple and
+        # preserve the actual self screen even if another assertion fails.
+        self.capture("profile-probe-rich" if metadata else "profile-probe-empty")
+        self.untapped_sibling_samples(user_rect,calendar_rect)
+        try:
+            self.verify_profile_info_dark()
+        except RuntimeError as err:
+            if isinstance(err,TransportError): raise
+            failures.append("palette")
+            print("PROFILE PALETTE FAIL:",str(err),flush=True)
+        expected=registration_text if metadata else estimate_text if estimated else unknown_text
+        shot="profile-date" if metadata else "profile-date-estimated" if estimated else "profile-date-unavailable"
+        try:
+            self.check_calendar_tooltip(calendar_rect,expected,shot)
+        except RuntimeError as err:
+            if isinstance(err,TransportError): raise
+            failures.append("calendar")
+            print("PROFILE CALENDAR FAIL:",str(err),flush=True)
+            # If a bubble exists but its accessibility failed, let it dismiss
+            # naturally. Re-confirm same synthetic profile before testing artwork.
+            time.sleep(10.5)
+            self.wait(self.COPY_ID,enabled=True)
+            try:
+                self.diagnose_calendar_middle(expected,shot)
+            except RuntimeError as err:
+                if isinstance(err,TransportError): raise
+                print("CALENDAR MID diagnostic blocked:",str(err),flush=True)
         if metadata:
             # One accessible metadata banner, not a second playback action or fake album.
             music = r"(?s).*"+re.escape(FIXTURE_TITLE)+r".*"+re.escape(FIXTURE_ARTIST)+r".*"
@@ -886,19 +1024,12 @@ class Lab:
             birthday_rect,_=self.wait(r"(?s).*(?:Jul(?:y)?[^0-9]*17|17[^0-9]*Jul(?:y)?|17[^0-9]*июл).*")
             check(music_rect[3]<=phone_rect[1]+8 and phone_rect[1]<user_rect[1]<rect[1]<birthday_rect[1],
                   "Music banner must be separate above the ordered phone/username/ID/birthday information")
-            self.verify_profile_info_dark()
             self.capture("profile-music")
         else:
             check(not self.nodes(r"(?s).*(?:Profile music|Synthetic metadata title|Музыка в профиле).*"),
                   "Empty profile has phantom saved music metadata")
             self.capture("profile-estimated" if estimated else "profile-empty")
-        # Test the ID action on the empty fixture before the non-modal date tooltip.
-        if not metadata:
-            self.tap(self.COPY_ID)
-            calendar_rect,_=self.wait(self.CALENDAR,enabled=True)
-        expected=registration_text if metadata else estimate_text if estimated else unknown_text
-        shot="profile-date" if metadata else "profile-date-estimated" if estimated else "profile-date-unavailable"
-        self.check_calendar_tooltip(calendar_rect,expected,shot)
+        check(not failures,"Profile independent probe failure(s): "+", ".join(failures))
 
     def profile_metadata(self):
         self.seed_full_profile()
@@ -929,12 +1060,33 @@ class Lab:
             raise RuntimeError("Neutral peer chat header did not render from seeded local contact")
         copy=r"(?s).*(?:Copy Telegram ID:|Скопировать Telegram ID:)\s*"+str(PEER_FIXTURE_ID)
         self.wait(copy,enabled=True)
-        self.wait(r"(?s).*\b"+re.escape(PEER_FIXTURE_USERNAME)+r"\b.*")
-        self.verify_profile_info_dark("peer-profile-dark",copy_regex=copy)
+        username,_=self.wait(r"(?s).*\b"+re.escape(PEER_FIXTURE_USERNAME)+r"\b.*")
         calendar,node=self.wait(self.CALENDAR,enabled=True)
-        check(node.get("clickable")=="true","Peer calendar is not actionable")
+        self.capture("peer-profile-dark")
+        self.untapped_sibling_samples(username,calendar)
+        failed=False
+        try:
+            self.verify_profile_info_dark(copy_regex=copy)
+        except RuntimeError as err:
+            if isinstance(err,TransportError): raise
+            failed=True
+            print("PEER PALETTE FAIL:",str(err),flush=True)
+        calendar,node=self.wait(self.CALENDAR,enabled=True)
+        check(node.get("clickable")=="true" and node.get("class")=="android.widget.ImageButton",
+              "Peer calendar is not an actionable ImageButton")
         exact=r"(?s).*(?:Account created:\s*March 2017|Аккаунт создан:\s*март[^0-9]*2017).*"
-        self.check_calendar_tooltip(calendar,exact,"peer-profile-date")
+        try:
+            self.check_calendar_tooltip(calendar,exact,"peer-profile-date")
+        except RuntimeError as err:
+            if isinstance(err,TransportError): raise
+            time.sleep(10.5)
+            try:
+                self.diagnose_calendar_middle(exact,"peer-profile-date")
+            except RuntimeError as diag:
+                if isinstance(diag,TransportError): raise
+                print("PEER CALENDAR MID diagnostic blocked:",str(diag),flush=True)
+            raise
+        check(not failed,"Peer info-card palette assertion failed")
 
     def isolated_setup(self, setup, **kwargs):
         try:
@@ -953,7 +1105,7 @@ class Lab:
             ("accent",dict(signed=True,dark=True,custom=True),self.custom),
             ("large-ru",dict(signed=True,language="ru",large=True),self.russian),
             ("rtl-ar",dict(signed=True,language="ar"),self.arabic),
-            ("profile-empty",dict(signed=True),self.profile),
+            ("profile-empty",dict(signed=True,dark=True),self.profile),
             ("profile-metadata",dict(signed=True,dark=True,rich=True),self.profile_metadata),
             ("profile-estimate",dict(signed=True,estimated=True),self.profile_estimate),
             ("peer-profile",dict(signed=True,dark=True),self.peer_profile),
