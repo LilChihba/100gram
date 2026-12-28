@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import re
+import struct
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,26 +30,47 @@ def checks(read):
             assert len(item["title"].encode("utf-16-le")) <= 160
             assert len(item["text"].encode("utf-16-le")) <= 4096
     base = "TMessagesProj/src/main/res/"
-    variants = ["mipmap-anydpi", "mipmap-anydpi-v26", "mipmap-anydpi-v33"]
-    for directory in variants:
-        icon = ET.fromstring(read(base + directory + "/hundredgram_launcher.xml"))
-        if directory == variants[0]:
-            assert icon.tag == "vector" and icon.findall("path")
+    # Resolve each real production qualifier; drawable names alone cannot prove
+    # a legacy launcher does not accidentally select the old anydpi vector.
+    def png(path, edge):
+        data = read(base + path)
+        assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR", path
+        assert struct.unpack_from(">II", data, 16) == (edge, edge), path
+
+    for dpi, legacy, layer in [
+        ("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216),
+        ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432),
+    ]:
+        png(f"mipmap-{dpi}/hundredgram_launcher.png", legacy)
+        png(f"drawable-{dpi}/hundredgram_mark.png", layer)
+    assert not (ROOT / base / "mipmap-anydpi/hundredgram_launcher.xml").exists()
+    png("drawable-nodpi/hundredgram_themed.png", 432)
+    for api in (26, 33):
+        icon = ET.fromstring(read(base + f"mipmap-anydpi-v{api}/hundredgram_launcher.xml"))
+        assert icon.tag == "adaptive-icon"
+        assert icon.find("background").get(A + "drawable") == "@drawable/hundredgram_tile"
+        assert icon.find("foreground").get(A + "drawable") == "@drawable/hundredgram_mark"
+        if api == 33:
+            assert icon.find("monochrome").get(A + "drawable") == "@drawable/hundredgram_themed"
         else:
-            assert icon.tag == "adaptive-icon"
-            assert icon.find("background").get(A + "drawable") == "@drawable/hundredgram_tile"
-            assert icon.find("foreground").get(A + "drawable") == "@drawable/hundredgram_mark"
-            if directory == variants[2]:
-                assert icon.find("monochrome").get(A + "drawable") == "@drawable/hundredgram_mark"
-    for drawable in ("mark", "tile"):
-        assert ET.fromstring(read(base + f"drawable/hundredgram_{drawable}.xml")).findall("path")
+            assert icon.find("monochrome") is None
+    bg = ET.fromstring(read(base + "drawable/hundredgram_tile.xml"))
+    assert bg.tag == "shape" and re.fullmatch(r"#[a-fA-F0-9]{6}", bg.find("solid").get(A + "color"))
+    ui = "TMessagesProj/src/main/java/org/telegram/ui/"
+    assert b"R.mipmap.hundredgram_launcher" in read(ui + "SettingsActivity.java")
+    hub = read(ui + "HundredGramSettingsActivity.java")
+    assert b"setImageResource(R.mipmap.hundredgram_launcher)" in hub
+    assert b"setImageResource(R.drawable.hundredgram_mark)" not in hub
     label = ET.fromstring(read(base + "values/hundredgram_brand.xml")).find("string")
     assert label.get("name") == "hundredgram_app_name" and label.text == "100gram"
     for variant in ["afatDebug", "afatStandalone"]:
         app = ET.fromstring(read("TMessagesProj_AppStandalone/src/" + variant + "/AndroidManifest.xml")).find("application")
         assert app.get(A + "label") == "@string/hundredgram_app_name"
         assert app.get(A + "icon") == app.get(A + "roundIcon") == "@mipmap/hundredgram_launcher"
-        assert len(app.findall("activity-alias")) == 5
+        aliases = app.findall("activity-alias")
+        assert len(aliases) == 5
+        for alias in aliases:
+            assert alias.get(A + "icon") == alias.get(A + "roundIcon") == "@mipmap/hundredgram_launcher"
     assert b"APP_PACKAGE=org.lilchihba.hundredgram" in read("gradle.properties").splitlines()
 
 

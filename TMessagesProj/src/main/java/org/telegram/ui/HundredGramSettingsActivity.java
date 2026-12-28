@@ -196,16 +196,13 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         identity.setPadding(0, dp(2), 0, dp(10));
         body.addView(identity, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        FrameLayout tile = new FrameLayout(context);
-        tile.setBackground(shape(0xFF16333E, 24));
-        tile.setClipToOutline(true);
-        tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        identity.addView(tile, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        // Use the same Android resource as the launcher and the Settings entry;
+        // it already supplies its own mask, artwork and colors.
         ImageView glyph = new ImageView(context);
-        glyph.setBackgroundResource(R.drawable.hundredgram_tile);
-        glyph.setImageResource(R.drawable.hundredgram_mark);
+        glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        glyph.setImageResource(R.mipmap.hundredgram_launcher);
         glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        tile.addView(glyph, new FrameLayout.LayoutParams(MATCH, MATCH));
+        identity.addView(glyph, new LinearLayout.LayoutParams(dp(76), dp(76)));
         TextView name = label(context, getString(R.string.hg_hub_name), 24, Tone.INK, true);
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(9), 0, 0);

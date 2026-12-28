@@ -30,15 +30,16 @@ assert "HgNavModHint" not in routes[2]
 assert "dp(icon == R.mipmap.hundredgram_launcher ? 28 : 24)" in routes[2]
 assert "iconView.setLayoutParams(iconParams)" in routes[2]
 assert "ImageView.ScaleType.FIT_CENTER" in routes[2]
-# The settings icon must be the same drawable as the standalone launcher's own icon;
-# both modern adaptive variants and the original legacy vector stay untouched.
+# Both entry points resolve through the same Android resource. Legacy devices
+# select a density bitmap; Android 8+ selects the matching adaptive drawable.
 for variant in ("afatDebug", "afatStandalone"):
     app = ET.parse(root / f"TMessagesProj_AppStandalone/src/{variant}/AndroidManifest.xml").getroot().find("application")
     assert app.get(ns + "icon") == "@mipmap/hundredgram_launcher"
-for qualifier, tag in (("mipmap-anydpi", "vector"), ("mipmap-anydpi-v26", "adaptive-icon"),
-                       ("mipmap-anydpi-v33", "adaptive-icon")):
-    icon = ET.parse(src / f"res/{qualifier}/hundredgram_launcher.xml").getroot()
-    assert icon.tag == tag
+for dpi in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+    assert (src / f"res/mipmap-{dpi}/hundredgram_launcher.png").is_file()
+for version in (26, 33):
+    icon = ET.parse(src / f"res/mipmap-anydpi-v{version}/hundredgram_launcher.xml").getroot()
+    assert icon.tag == "adaptive-icon"
 for bucket, title in (("values", "100gram Settings"), ("values-ru", "Настройки 100gram")):
     nav = {item.get("name"): item.text for item in
            ET.parse(src / f"res/{bucket}/ui_navigation.xml").getroot()}
