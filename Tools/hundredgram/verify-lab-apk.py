@@ -39,6 +39,8 @@ def main():
     dump = run(aapt, "dump", "badging", args.apk)
     check("package: name='org.lilchihba.hundredgram.web'" in dump, "Unexpected application ID")
     check("application-label:'100gram'" in dump, "Unexpected canonical label")
+    locales = next((line for line in dump.splitlines() if line.startswith("locales:")), "")
+    check("'ru'" in locales, "Russian workshop resources were stripped")
     check("uses-permission: name='android.permission.INTERNET'" in dump, "Missing permission for HTTPS imports")
     check("native-code: 'arm64-v8a'" in dump, "Expected arm64 build")
     sig = run(apksigner,"verify","--verbose","--print-certs",args.apk)
