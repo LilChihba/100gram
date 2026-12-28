@@ -576,6 +576,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             @Override
             protected void onImageUpdated(ImageReceiver imageReceiver) {
                 final Bitmap b = imageReceiver.getBitmap();
+                Object coverOwner = getImageView().getTag();
+                MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+                if (b != null && imageReceiver.hasBitmapImage() && coverOwner instanceof MessageObject &&
+                        coverOwner == playing) {
+                    ProfileMusicArtwork.onNativeCover((MessageObject) coverOwner, b);
+                }
                 final int padding = (b != null && imageReceiver.hasImageLoaded() || imageReceiver.hasBitmapImage()) ? AndroidUtilities.dp(64) : 0;
                 setCustomPaddingRight(padding, true);
                 if (blurredView.getTag() != null) {
@@ -2336,6 +2342,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (animated) {
             coverContainer.switchImageViews();
         }
+        // Associate an asynchronously delivered bitmap with precisely the track this receiver was bound to.
+        imageView.setTag(messageObject);
         if (audioInfo != null && audioInfo.getCover() != null) {
             imageView.setImageBitmap(audioInfo.getCover());
             currentFile = null;
