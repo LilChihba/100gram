@@ -32,17 +32,27 @@ def checks(read):
     base = "TMessagesProj/src/main/res/"
     # Resolve each real production qualifier; drawable names alone cannot prove
     # a legacy launcher does not accidentally select the old anydpi vector.
-    def png(path, edge):
+    def png(path, edge, opaque=False):
         data = read(base + path)
         assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR", path
         assert struct.unpack_from(">II", data, 16) == (edge, edge), path
+        # A true RGB bitmap cannot bring back the transparent outer ring
+        # (or a palette transparency chunk). Themed icon still uses alpha.
+        if opaque:
+            assert data[25] == 2, path
+            pos = 8
+            while pos < len(data):
+                count = struct.unpack_from(">I", data, pos)[0]
+                assert data[pos+4:pos+8] != b"tRNS", path
+                pos += 12 + count
+            assert pos == len(data), path
 
     for dpi, legacy, layer in [
         ("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216),
         ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432),
     ]:
-        png(f"mipmap-{dpi}/hundredgram_launcher.png", legacy)
-        png(f"drawable-{dpi}/hundredgram_mark.png", layer)
+        png(f"mipmap-{dpi}/hundredgram_launcher.png", legacy, opaque=True)
+        png(f"drawable-{dpi}/hundredgram_mark.png", layer, opaque=True)
     assert not (ROOT / base / "mipmap-anydpi/hundredgram_launcher.xml").exists()
     png("drawable-nodpi/hundredgram_themed.png", 432)
     for api in (26, 33):
