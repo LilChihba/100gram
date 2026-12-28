@@ -43,7 +43,8 @@ android {
 
     androidResources {
         noCompress += "pack"
-        localeFilters += ["zz"]
+        // The Android plugin workshop uses Android resources before Telegram login.
+        localeFilters += ["zz", "ru"]
     }
 
     // Standalone APKs are unsigned; sign only the final artifact with an app-owned certificate.
