@@ -1264,6 +1264,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabs[INDEX_CHATS].setWhiteInactiveIcon(white);
         tabs[INDEX_CONTACTS].setWhiteInactiveIcon(white);
         tabs[INDEX_SETTINGS].setWhiteInactiveIcon(white);
+        // All four labels, including Profile, are white when inactive on the
+        // factory dark palette. This setter never modifies the avatar image.
+        for (GlassTabView tab : tabs) {
+            tab.setWhiteInactiveText(white);
+        }
     }
 
     private void blur3_updateColors() {
