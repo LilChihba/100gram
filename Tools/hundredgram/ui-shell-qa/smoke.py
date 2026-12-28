@@ -38,6 +38,7 @@ class Lab:
     def __init__(self, a):
         self.a = a
         self.adb = ["adb", "-s", a.serial]
+        self.dump_number = 0
 
     def run(self, *args, timeout=30):
         return sp.check_output(self.adb + list(args), timeout=timeout)
@@ -46,10 +47,32 @@ class Lab:
         return self.run("shell", *args).decode().strip()
 
     def screen(self):
-        # Write no APK data, dumps or logcat outside the disposable emulator.
-        msg = self.shell("uiautomator", "dump", "/data/local/tmp/hg-qa-ui.xml")
-        check("dumped to:" in msg.lower(), "UIAutomator returned no current hierarchy")
-        return ET.fromstring(self.run("exec-out", "cat", "/data/local/tmp/hg-qa-ui.xml"))
+        # Activity replacement during cold start can momentarily have no window root.
+        # Retry ONLY that response. Each attempt gets its own never-before-read path.
+        for attempt in range(5):
+            self.dump_number += 1
+            path = "/data/local/tmp/hg-qa-ui-%d.xml" % self.dump_number
+            dump = sp.run(self.adb+["shell","uiautomator","dump",path],
+                          stdout=sp.PIPE, stderr=sp.STDOUT, timeout=30)
+            message = dump.stdout.decode(errors="replace").lower()
+            if "null root node" in message:
+                if attempt < 4:
+                    time.sleep(.65*(attempt+1))
+                    continue
+                break
+            if dump.returncode == 0 and "dumped to:" in message:
+                return ET.fromstring(self.run("exec-out","cat",path))
+            # Do not retry malformed XML, transport errors or failed element assertions.
+            raise RuntimeError("Unexpected UIAutomator response, exit %s" % dump.returncode)
+        # Expose only booleans. Never print dumps, crash logs, identifiers or preference data.
+        def probe(*args):
+            return sp.run(self.adb+list(args), stdout=sp.PIPE, stderr=sp.STDOUT, timeout=12).stdout.decode(errors="replace")
+        alive = bool(re.fullmatch(r"[0-9 ]+",probe("shell","pidof",PKG).strip()))
+        focused = any(PKG in line for line in probe("shell","dumpsys","window","windows").splitlines()
+                      if "mCurrentFocus" in line)
+        crash = ("Process: "+PKG+",") in probe("logcat","-b","crash","-d","-t","120")
+        raise RuntimeError("No current UI root after five fresh attempts (alive=%s, app_has_focus=%s, app_crash_recorded=%s)" %
+                           (alive,focused,crash))
 
     def nodes(self, regex, root=None):
         pat = re.compile(regex, re.I)
