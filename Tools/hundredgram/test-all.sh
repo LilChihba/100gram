@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Host checks only; no credentials, Telegram account, device or network required.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+bash Tools/hundredgram/runtime-test/run.sh
+bash Tools/100gram-tests/https/run.sh
+python3 Tools/hundredgram-tests/manager_ui.py
+python3 Tools/hundredgram/test_examples_brand.py
+python3 Tools/hundredgram/draft-test/test.py
