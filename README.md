@@ -1,7 +1,18 @@
-## Telegram messenger for Android
+# 100gram для Android
+
+![Оригинальный знак 100gram](docs/hundredgram-mark.svg)
+
+100gram — независимый экспериментальный клиент на исходной базе Telegram для Android. Его собственный менеджер устанавливает небольшие локальные плагины из файла или по ссылке на GitHub. Это не официальный Telegram и не сборка AyuGram/exteraGram.
+
+- [Формат плагинов, возможности и установка](docs/100gram-plugins-ru.md)
+- [Примеры файлов .100gram](examples/)
+
+---
+
+## Оригинальный проект: Telegram messenger for Android
 
 [Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+The upstream repository contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
 
 ## Creating your Telegram Application
 

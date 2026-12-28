@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+        android:label="@string/hundredgram_app_name" tools:replace="android:icon,android:roundIcon,android:label">
+        <activity-alias android:name="org.telegram.messenger.VintageIcon"
+            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            tools:replace="android:icon,android:roundIcon" />
+        <activity-alias android:name="org.telegram.messenger.AquaIcon"
+            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            tools:replace="android:icon,android:roundIcon" />
+        <activity-alias android:name="org.telegram.messenger.PremiumIcon"
+            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            tools:replace="android:icon,android:roundIcon" />
+        <activity-alias android:name="org.telegram.messenger.TurboIcon"
+            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            tools:replace="android:icon,android:roundIcon" />
+        <activity-alias android:name="org.telegram.messenger.NoxIcon"
+            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            tools:replace="android:icon,android:roundIcon" />
+    </application>
+</manifest>
