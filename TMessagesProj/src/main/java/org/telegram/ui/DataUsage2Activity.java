@@ -682,7 +682,7 @@ public class DataUsage2Activity extends BaseFragment {
                         };
                         break;
                     case VIEW_TYPE_ROUNDING:
-                        view = new RoundingCell(getContext());
+                        view = new RoundingCell(getContext(), ListView.this.resourcesProvider);
                         break;
                     case VIEW_TYPE_SECTION:
                     default:
@@ -973,11 +973,17 @@ public class DataUsage2Activity extends BaseFragment {
     public static class RoundingCell extends View implements Theme.Colorable {
         Path path = new Path();
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Theme.ResourcesProvider resourcesProvider;
 
         public RoundingCell(Context context) {
+            this(context, null);
+        }
+
+        public RoundingCell(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
+            this.resourcesProvider = resourcesProvider;
             paint.setShadowLayer(dp(1), 0, dp(-0.66f), 0x0f000000);
-            paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, DataUsage2Activity.this.getResourceProvider()));
+            paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         }
 
         private boolean top = true;
@@ -1017,7 +1023,7 @@ public class DataUsage2Activity extends BaseFragment {
         @Override
         public void updateColors() {
             try {
-                paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, DataUsage2Activity.this.getResourceProvider()));
+                paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
                 invalidate();
             } catch (Exception e) {
                 FileLog.e(e);
