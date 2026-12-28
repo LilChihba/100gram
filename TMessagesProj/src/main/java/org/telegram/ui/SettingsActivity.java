@@ -198,6 +198,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         super(args);
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     private NotificationCenter.ObserversGroup observersGroup;
 
     @Override
@@ -283,7 +287,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         simpleActionBar.setBackground(null);
 
         final SimpleActionBarMenu menu = simpleActionBar.createMenu();
-        searchItem = menu.addItem(0, R.drawable.outline_header_search, resourceProvider).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+        searchItem = menu.addItem(0, R.drawable.outline_header_search, getResourceProvider()).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
 
             @Override
             public void onSearchCollapse() {

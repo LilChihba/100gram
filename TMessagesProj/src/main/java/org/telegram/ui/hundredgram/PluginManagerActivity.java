@@ -41,6 +41,7 @@ import org.telegram.messenger.hundredgram.PluginDownload;
 import org.telegram.messenger.hundredgram.DraftPicker;
 import org.telegram.messenger.hundredgram.PluginStore;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.HundredGramGraphitePalette;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -122,6 +123,14 @@ public final class PluginManagerActivity extends Activity {
             separator = Theme.getColor(Theme.key_divider);
             danger = Theme.getColor(Theme.key_text_RedRegular);
             ripple = Theme.getColor(Theme.key_listSelector);
+        }
+        if (HundredGramGraphitePalette.applies(null)) {
+            bg = HundredGramGraphitePalette.SURFACE;
+            panel = HundredGramGraphitePalette.CARD;
+            ink = HundredGramGraphitePalette.INK;
+            soft = HundredGramGraphitePalette.SOFT;
+            separator = HundredGramGraphitePalette.LINE;
+            ripple = HundredGramGraphitePalette.PRESS;
         }
         boolean lightBars = 299 * Color.red(bg) + 587 * Color.green(bg) + 114 * Color.blue(bg) > 160000;
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |

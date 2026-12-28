@@ -1277,7 +1277,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         @Override
         public int getCardColor() {
             // the cards inside the pages (the gifts) are see-through over the colours, not white blots
-            final int white = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+            final int white = getThemedColor(Theme.key_windowBackgroundWhite);
             return contentLight <= 0f ? white : ColorUtils.blendARGB(white, 0x12FFFFFF, contentLight);
         }
 
@@ -1327,7 +1327,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
    }
 
     private int getContentColor(int key) {
-        final int color = Theme.getColor(key, resourcesProvider);
+        final int color = getThemedColor(key);
         if (contentLight <= 0f) {
             return color;
         }
@@ -2875,7 +2875,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (lastFragment instanceof ChatActivity && ((ChatActivity) lastFragment).themeDelegate != null && ((ChatActivity) lastFragment).themeDelegate.getCurrentTheme() != null && !((ChatActivity) lastFragment).themeDelegate.isGiftTheme()) {
             resourcesProvider = lastFragment.getResourceProvider();
         }
-        ActionBar actionBar = new ActionBar(context, resourcesProvider) {
+        ActionBar actionBar = new ActionBar(context, getResourceProvider()) {
             @Override
             public boolean onTouchEvent(MotionEvent event) {
                 avatarContainer.getHitRect(rect);
@@ -3958,7 +3958,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             bottomButtonGlass = new Button2[2];
             for (int a = 0; a < 2; ++a) {
                 Button2 button2 = bottomButtonGlass[a] = new Button2(context);
-                BlurredBackgroundDrawable drawable = getBaseSimpleGlass().factory.create(button2, new BlurredBackgroundColorProviderThemed(resourcesProvider, Theme.key_windowBackgroundWhite));
+                BlurredBackgroundDrawable drawable = getBaseSimpleGlass().factory.create(button2, new BlurredBackgroundColorProviderThemed(getResourceProvider(), Theme.key_windowBackgroundWhite));
                 drawable.setPadding(dp(8));
                 drawable.setRadius(dp(22));
                 button2.setBackground(drawable);
@@ -4544,7 +4544,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         // the pages of the media slide under the header: nothing may clip them to the list
         contentView.setClipChildren(false);
 
-        listView = new ClippedListView(context, resourcesProvider) {
+        listView = new ClippedListView(context, getResourceProvider()) {
 
             private VelocityTracker velocityTracker;
 
@@ -5497,7 +5497,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             searchListView.setItemAnimator(null);
             searchListView.setVisibility(View.GONE);
             searchListView.setLayoutAnimation(null);
-            ThemeBind.backgroundColor(searchListView, Theme.key_windowBackgroundWhite, resourcesProvider);
+            ThemeBind.backgroundColor(searchListView, Theme.key_windowBackgroundWhite, getResourceProvider());
             frameLayout.addView(searchListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
             searchListView.setOnItemClickListener((view, position) -> {
                 if (position < 0) {
@@ -6353,7 +6353,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         bottomButton2Container = new FrameLayout(context);
-        ThemeBind.backgroundColor(bottomButton2Container, Theme.key_windowBackgroundWhite, resourcesProvider);
+        ThemeBind.backgroundColor(bottomButton2Container, Theme.key_windowBackgroundWhite, getResourceProvider());
         View buttonShadow = new View(context);
         ThemeBind.backgroundColor(buttonShadow, Theme.key_divider, resourcesProvider);
         bottomButton2Container.addView(buttonShadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1.0f / AndroidUtilities.density, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, 0, 0, 0));
@@ -13343,11 +13343,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public Theme.ResourcesProvider getResourceProvider() {
-        return resourcesProvider;
+        // Only the local home profile; per-peer colors and chat-derived themes stay untouched.
+        return hasMainTabs ? HundredGramGraphitePalette.settings(resourcesProvider) : resourcesProvider;
     }
 
     public int getThemedColor(int key) {
-        return Theme.getColor(key, resourcesProvider);
+        return Theme.getColor(key, getResourceProvider());
     }
 
     @Override
@@ -17856,6 +17857,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             themeDelegateThemeColors();
             updateThemeColorsExtra();
             applyProfileHeaderColors();
+            if (hasMainTabs && HundredGramGraphitePalette.applies(resourcesProvider) && !isPulledDown && topView != null && peerColor == null) {
+                topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+                if (listView != null) listView.invalidate();
+            }
     
         } catch (Exception e) {
             FileLog.e(e);

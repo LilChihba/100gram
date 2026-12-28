@@ -267,6 +267,10 @@ public class DataSettingsActivity extends BaseFragment {
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -289,7 +293,7 @@ public class DataSettingsActivity extends BaseFragment {
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context) {
+        listView = new RecyclerListView(context, getResourceProvider()) {
             @Override
             public Integer getSelectorColor(int position) {
                 if (position == resetDownloadRow) {

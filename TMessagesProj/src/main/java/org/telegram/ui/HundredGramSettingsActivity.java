@@ -111,6 +111,14 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         palette[Tone.ACCENT.ordinal()] = getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader);
         palette[Tone.LINE.ordinal()] = getThemedColor(Theme.key_divider);
         palette[Tone.PRESS.ordinal()] = getThemedColor(Theme.key_listSelector);
+        if (HundredGramGraphitePalette.applies(getResourceProvider())) {
+            palette[Tone.BACKGROUND.ordinal()] = HundredGramGraphitePalette.SURFACE;
+            palette[Tone.SURFACE.ordinal()] = HundredGramGraphitePalette.CARD;
+            palette[Tone.INK.ordinal()] = HundredGramGraphitePalette.INK;
+            palette[Tone.SOFT.ordinal()] = HundredGramGraphitePalette.SOFT;
+            palette[Tone.LINE.ordinal()] = HundredGramGraphitePalette.LINE;
+            palette[Tone.PRESS.ordinal()] = HundredGramGraphitePalette.PRESS;
+        }
     }
 
     @Override public void onThemeColorsChanged() {
