@@ -721,6 +721,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
+        items.add(SettingCell.Factory.of(10001, 0xFF18ABA0, 0xFF17738B, R.drawable.hg_plugin_mark,
+                getContext().getString(R.string.hg_entry), getContext().getString(R.string.hg_settings_hint)));
+        items.add(UItem.asShadow(null));
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -907,6 +910,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         switch (item.id) {
+            case 10001:
+                org.telegram.ui.hundredgram.PluginManagerActivity.open(getParentActivity());
+                break;
             case 1:
                 presentSettingFragment(new UserInfoActivity());
                 break;

@@ -424,6 +424,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         });
 
         frameContainerView.addView(themeFrameLayout, LayoutHelper.createFrame(64, 64, Gravity.TOP | Gravity.RIGHT, 0, themeMargin, themeMargin, 0));
+        TextView pluginsEntry = org.telegram.ui.hundredgram.PluginManagerActivity.entry(context, () -> org.telegram.ui.hundredgram.PluginManagerActivity.open(getParentActivity()));
+        frameContainerView.addView(pluginsEntry, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 48, Gravity.TOP | Gravity.LEFT,
+                12, themeMargin + (AndroidUtilities.isTablet() ? 0 : (int) Math.ceil(AndroidUtilities.statusBarHeight / AndroidUtilities.density)), 0, 0));
 
         fragmentView = scrollView;
 
