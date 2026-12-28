@@ -61,6 +61,7 @@ public final class ManualLookupProbe {
         check(parse(json("EXACT", "13.13.2024")) == null);
         check(parse(json("EXACT", "02.12.2026")) == null);
         check(parse(json("EXACT", "01.04.2017") + " extra") == null);
+        check(parse((char)11 + json("EXACT", "01.04.2017")) == null);
         check(parse("{\"flag\":\"EXACT\",\"flag\":\"EXACT\",\"date\":\"01.04.2017\"}") == null);
         check(parse("{\"flag\":\"EXACT\",\"date\":\"01.04.2017\",\"url\":\"https://invalid.example\"}") == null);
         check(parse("failed", null, "{}", "x".repeat(257)) == null);
@@ -153,8 +154,9 @@ class ManualRegistrationTest(unittest.TestCase):
         self.assertIn("TL_botInlineMessageText", transport)
         self.assertEqual(transport.count("connections.sendRequest("), 2)
         self.assertEqual(transport.count("RequestFlagFailOnServerErrors"), 2)
+        self.assertEqual(transport.count("RequestFlagDoNotWaitFloodWait"), 2)
         self.assertIn("connections.cancelRequest(", transport)
-        for forbidden in ("TL_messages_send", "putUser(", "putUsersAndChats", "saveBotCache", "Browser.", "Http", "FileLog"):
+        for forbidden in ("TL_messages_send", ".putUser(", ".putUsersAndChats", "saveBotCache", "Browser.", "Http", "FileLog"):
             self.assertNotIn(forbidden, transport)
         connection = (JAVA / "tgnet/ConnectionsManager.java").read_text()
         self.assertIn('query.startsWith("regdate ")', connection)

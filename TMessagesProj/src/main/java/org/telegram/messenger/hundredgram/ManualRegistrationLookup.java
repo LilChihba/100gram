@@ -18,10 +18,10 @@ public final class ManualRegistrationLookup<B> {
     public static final String QUERY_PREFIX = "regdate ";
     public static final int MAX_RESULTS = 16;
     public static final int MAX_TEXT = 256;
-    private static final String FLAG = "\"flag\"\\s*:\\s*\"(EXACT|INTERPOLATED)\"";
-    private static final String DATE = "\"date\"\\s*:\\s*\"([0-9]{2})\\.([0-9]{2})\\.([0-9]{4})\"";
-    private static final Pattern FLAG_FIRST = Pattern.compile("\\s*\\{\\s*" + FLAG + "\\s*,\\s*" + DATE + "\\s*\\}\\s*");
-    private static final Pattern DATE_FIRST = Pattern.compile("\\s*\\{\\s*" + DATE + "\\s*,\\s*" + FLAG + "\\s*\\}\\s*");
+    private static final String FLAG = "\"flag\"[ \\t\\r\\n]*:[ \\t\\r\\n]*\"(EXACT|INTERPOLATED)\"";
+    private static final String DATE = "\"date\"[ \\t\\r\\n]*:[ \\t\\r\\n]*\"([0-9]{2})\\.([0-9]{2})\\.([0-9]{4})\"";
+    private static final Pattern FLAG_FIRST = Pattern.compile("[ \\t\\r\\n]*\\{[ \\t\\r\\n]*" + FLAG + "[ \\t\\r\\n]*,[ \\t\\r\\n]*" + DATE + "[ \\t\\r\\n]*\\}[ \\t\\r\\n]*");
+    private static final Pattern DATE_FIRST = Pattern.compile("[ \\t\\r\\n]*\\{[ \\t\\r\\n]*" + DATE + "[ \\t\\r\\n]*,[ \\t\\r\\n]*" + FLAG + "[ \\t\\r\\n]*\\}[ \\t\\r\\n]*");
 
     public interface Transport<B> {
         void resolve(Consumer<B> complete);

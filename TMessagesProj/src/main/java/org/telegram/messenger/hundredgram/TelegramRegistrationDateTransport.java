@@ -31,7 +31,8 @@ public final class TelegramRegistrationDateTransport implements ManualRegistrati
                 if (resolved.peer instanceof TLRPC.TL_peerUser &&
                         resolved.peer.user_id == ManualRegistrationLookup.BOT_ID) {
                     for (TLRPC.User user : resolved.users) {
-                        if (user.id == ManualRegistrationLookup.BOT_ID && user.bot && !user.deleted &&
+                        if (user.id == ManualRegistrationLookup.BOT_ID && user.bot && !user.deleted && !user.min && !user.scam && !user.fake &&
+                                user.access_hash != 0 &&
                                 ManualRegistrationLookup.BOT_USERNAME.equalsIgnoreCase(user.username) &&
                                 user.bot_inline_placeholder != null && !user.bot_inline_geo) {
                             TLRPC.TL_inputUser input = new TLRPC.TL_inputUser();
@@ -49,7 +50,7 @@ public final class TelegramRegistrationDateTransport implements ManualRegistrati
                 request = 0;
                 complete.accept(bot);
             });
-        }, ConnectionsManager.RequestFlagFailOnServerErrors);
+        }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagDoNotWaitFloodWait);
     }
 
     @Override public void query(TLRPC.InputUser bot, String text, Consumer<List<String>> complete) {
@@ -81,7 +82,7 @@ public final class TelegramRegistrationDateTransport implements ManualRegistrati
                 request = 0;
                 complete.accept(texts);
             });
-        }, ConnectionsManager.RequestFlagFailOnServerErrors);
+        }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagDoNotWaitFloodWait);
     }
 
     @Override public void cancel() {
