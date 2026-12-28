@@ -2624,7 +2624,7 @@ public class FilterCreateActivity extends BaseFragment {
                         ThemeBind.backgroundColor(view, Theme.key_dialogBackground);
                     } else if (viewType == VIEW_TYPE_SHADOW_TEXT || viewType == VIEW_TYPE_SHADOW) {
                         view = new TextInfoPrivacyCell(getContext());
-                        ThemeBind.backgroundColor(view, Theme.key_windowBackgroundGray, getResourceProvider());
+                        ThemeBind.backgroundColor(view, Theme.key_windowBackgroundGray, FilterInvitesBottomSheet.this.resourcesProvider);
                     } else {
                         view = new HeaderView(getContext());
 //                        TextView textView = new TextView(getContext());

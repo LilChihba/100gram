@@ -236,3 +236,19 @@ hub = (root / "HundredGramSettingsActivity.java").read_text()
 assert "palette[Tone.BACKGROUND.ordinal()] = HundredGramGraphitePalette.SURFACE" in hub
 assert "palette[Tone.SURFACE.ordinal()] = HundredGramGraphitePalette.CARD" in hub
 print("Uniform graphite: profile and direct/subordinate settings use #181818 roots, #232323 cards; native chat preview, hero and custom providers retained.")
+
+# Static nested UI types cannot dereference a nonexistent Activity.this. The folder
+# bottom sheet keeps its own inherited provider, and RoundingCell has explicit injection
+# with the existing Context-only public constructor preserved for other call sites.
+filter_create = (root / "FilterCreateActivity.java").read_text()
+invites = filter_create.split("public static class FilterInvitesBottomSheet", 1)[1]
+assert "ThemeBind.backgroundColor(view, Theme.key_windowBackgroundGray, FilterInvitesBottomSheet.this.resourcesProvider)" in invites
+assert "ThemeBind.backgroundColor(view, Theme.key_windowBackgroundGray, getResourceProvider())" not in invites
+rounding = usage.split("public static class RoundingCell", 1)[1].split("class Cell extends FrameLayout", 1)[0]
+assert "DataUsage2Activity.this" not in rounding
+assert "private final Theme.ResourcesProvider resourcesProvider;" in rounding
+assert "public RoundingCell(Context context) {\n            this(context, null);" in rounding
+assert "public RoundingCell(Context context, Theme.ResourcesProvider resourcesProvider)" in rounding
+assert rounding.count("Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)") == 2
+assert "new RoundingCell(getContext(), ListView.this.resourcesProvider)" in usage
+print("Static provider regression: sheet owns its provider, data-usage rounding cell retains native constructor and receives list provider.")
