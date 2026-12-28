@@ -102,6 +102,9 @@ jobs:
             ${{ runner.temp }}/hg-ui/chats-light.png
             ${{ runner.temp }}/hg-ui/chats-dark.png
             ${{ runner.temp }}/hg-ui/chats-custom.png
+            ${{ runner.temp }}/hg-ui/search-light.png
+            ${{ runner.temp }}/hg-ui/search-dark.png
+            ${{ runner.temp }}/hg-ui/search-custom.png
             ${{ runner.temp }}/hg-ui/profile-light.png
             ${{ runner.temp }}/hg-ui/settings-light.png
             ${{ runner.temp }}/hg-ui/hub-light.png
