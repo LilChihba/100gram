@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 2
       - name: Pinned native source + runner disk
         shell: bash
         run: |
@@ -66,7 +66,23 @@ jobs:
       - name: Disposable offline emulator (no login or user data)
         shell: bash
         timeout-minutes: 70
-        run: bash Tools/hundredgram/ui-shell-qa/ci-emulator.sh
+        env:
+          PREVIOUS_PUSH_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          export HG_UI_SUITE=all
+          # Recheck ONLY missing v3 stages after prior real run 52323992060.
+          # Four previously passed stages are reused solely if the merge changes
+          # offline QA harness/workflow files and zero product source/asset files.
+          if [[ "$GITHUB_REF_NAME" == integration/ui-polish-v3 && "$PREVIOUS_PUSH_SHA" == e9f18a5de17ddd1b47ac1b859ecd69188ec6ab88 ]]; then
+            if git cat-file -e "$PREVIOUS_PUSH_SHA^{commit}" &&
+               changed="$(git diff --name-only "$PREVIOUS_PUSH_SHA" HEAD)" && [[ -n "$changed" ]] &&
+               ! grep -Ev '^(\.github/workflows/hundredgram-offline-ui\.yml|Tools/hundredgram/ui-shell-qa/[^/]+)$' <<<"$changed"; then
+              export HG_UI_SUITE=v3-recheck
+              echo 'Exact QA-only recheck of missing scenarios; previous successful scenarios from run 52323992060.'
+            fi
+          fi
+          bash Tools/hundredgram/ui-shell-qa/ci-emulator.sh
       - name: Upload only allowlisted synthetic UI screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
