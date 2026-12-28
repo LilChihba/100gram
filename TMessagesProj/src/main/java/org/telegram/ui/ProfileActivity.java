@@ -457,6 +457,53 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     };
 
+    /** Body chrome is independent of the hero's peer/chat palette only in global stock dark. */
+    private final Theme.ResourcesProvider profileBodyChromeColors = new Theme.ResourcesProvider() {
+        @Override public int getColor(int key) {
+            return HundredGramGraphitePalette.profileBodyColor(isHundredGramUserProfile(), resourcesProvider, key);
+        }
+
+        @Override public Drawable getDrawable(String key) {
+            return resourcesProvider != null ? resourcesProvider.getDrawable(key) : null;
+        }
+
+        @Override public Paint getPaint(String key) {
+            if (drawsGraphiteProfileBody() && Theme.key_paint_divider.equals(key)) {
+                contentDividerPaint.setColor(getColor(Theme.key_divider));
+                return contentDividerPaint;
+            }
+            return resourcesProvider != null ? resourcesProvider.getPaint(key) : Theme.getThemePaint(key);
+        }
+
+        @Override public boolean isDark() {
+            return drawsGraphiteProfileBody() || (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark());
+        }
+
+        @Override public boolean hasGradientService() {
+            return resourcesProvider != null && resourcesProvider.hasGradientService();
+        }
+
+        @Override public void applyServiceShaderMatrix(int w, int h, float x, float y) {
+            if (resourcesProvider != null) {
+                resourcesProvider.applyServiceShaderMatrix(w, h, x, y);
+            } else {
+                Theme.applyServiceShaderMatrix(w, h, x, y);
+            }
+        }
+
+        @Override public ColorFilter getAnimatedEmojiColorFilter() {
+            return resourcesProvider != null ? resourcesProvider.getAnimatedEmojiColorFilter() : Theme.chat_animatedEmojiTextColorFilter;
+        }
+
+        @Override public boolean isCompactMode() {
+            return Theme.isCompactMode(resourcesProvider);
+        }
+
+        @Override public Theme.ResourcesProvider getWindowsProvider() {
+            return Theme.getWindowsProvider(resourcesProvider);
+        }
+    };
+
     private int overlayCountVisible;
 
     private ImageLocation prevLoadedImageLocation;
@@ -1292,6 +1339,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public int getCardColor() {
+            if (drawsGraphiteProfileBody()) {
+                return profileBodyChromeColors.getColor(Theme.key_windowBackgroundWhite);
+            }
             // the cards inside the pages (the gifts) are see-through over the colours, not white blots
             final int white = getThemedColor(Theme.key_windowBackgroundWhite);
             return contentLight <= 0f ? white : ColorUtils.blendARGB(white, 0x12FFFFFF, contentLight);
@@ -1304,7 +1354,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public Paint getPaint(String paintKey) {
-            if (contentLight > 0f && Theme.key_paint_divider.equals(paintKey)) {
+            if ((drawsGraphiteProfileBody() || contentLight > 0f) && Theme.key_paint_divider.equals(paintKey)) {
                 contentDividerPaint.setColor(getContentColor(Theme.key_divider));
                 return contentDividerPaint;
             }
@@ -1318,7 +1368,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public boolean isDark() {
-            return resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            return drawsGraphiteProfileBody() || (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark());
         }
 
         @Override
@@ -1343,6 +1393,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
    }
 
     private int getContentColor(int key) {
+        if (drawsGraphiteProfileBody()) {
+            return profileBodyChromeColors.getColor(key);
+        }
         final int color = getThemedColor(key);
         if (contentLight <= 0f) {
             return color;
@@ -1610,6 +1663,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     /** A card of a list over the screen's background: white, or the background through the colour matrix. */
     private void drawBackdropCard(Canvas canvas, View list, RectF rect, float topRadius, float bottomRadius, float alpha) {
+        // The info card and other body sections must not be re-tinted by a peer's hero.
+        // Keep the RecyclerListView geometry, clipping, transition alpha and native row actions.
+        if (drawsGraphiteProfileBody()) {
+            RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha, profileBodyChromeColors);
+            return;
+        }
         final float colored = getBackdropProgress();
         if (colored < 1f) {
             // This is the actual rounded card paint (including the phone/bio/username/ID/birthday info
@@ -1869,7 +1928,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (mediaHeaderAnimationProgress > 0 && y1 < v && sharedMediaLayout != null && sharedMediaLayout.isAttachedToWindow()) {
                 // the pages reach up past their top by their overscan, the gap is only above it
                 final float mediaTop = listView.getY() + sharedMediaLayout.getY() - pagesOverscanTop;
-                if (mediaTop > y1) {
+                if (mediaTop > y1 && drawsGraphiteProfileBody()) {
+                    gapPaint.setColor(profileBodyChromeColors.getColor(Theme.key_windowBackgroundGray));
+                    canvas.drawRect(0, y1, getMeasuredWidth(), Math.min(v, mediaTop), gapPaint);
+                } else if (mediaTop > y1) {
                     final float colored = getBackdropProgress();
                     if (colored < 1f) {
                         gapPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
@@ -3506,6 +3568,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (transition <= 0f) {
                     return;
                 }
+                // The profile body remains neutral even when TopView separately draws a colored hero.
+                if (drawsGraphiteProfileBody()) {
+                    grayPaint.setColor(Theme.multAlpha(profileBodyChromeColors.getColor(Theme.key_windowBackgroundGray), transition));
+                    canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), grayPaint);
+                    return;
+                }
                 // backdropProgress is the transition's progress times the colours'
                 final float colored = backdrop.isReady() ? backdropProgress : 0f;
                 if (colored < 1f) {
@@ -3924,7 +3992,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (!hasMainTabs) {
                     canvas.save();
                     canvas.translate(getInternalTranslationX(), 0);
-                    AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight, getInternalVisibility());
+                    AndroidUtilities.drawNavigationBarProtection(canvas, this,
+                            drawsGraphiteProfileBody() ? profileBodyChromeColors.getColor(Theme.key_windowBackgroundWhite) :
+                                    getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight, getInternalVisibility());
                     canvas.restore();
                 }
             }
@@ -4528,7 +4598,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         // the pages of the media slide under the header: nothing may clip them to the list
         contentView.setClipChildren(false);
 
-        listView = new ClippedListView(context, getResourceProvider()) {
+        listView = new ClippedListView(context, isHundredGramUserProfile() ? profileBodyChromeColors : getResourceProvider()) {
 
             private VelocityTracker velocityTracker;
 
@@ -5483,7 +5553,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             searchListView.setItemAnimator(null);
             searchListView.setVisibility(View.GONE);
             searchListView.setLayoutAnimation(null);
-            ThemeBind.backgroundColor(searchListView, Theme.key_windowBackgroundWhite, getResourceProvider());
+            ThemeBind.backgroundColor(searchListView, Theme.key_windowBackgroundWhite,
+                    isHundredGramUserProfile() ? profileBodyChromeColors : getResourceProvider());
             frameLayout.addView(searchListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
             searchListView.setOnItemClickListener((view, position) -> {
                 if (position < 0) {
@@ -6338,9 +6409,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         bottomButton2Container = new FrameLayout(context);
-        ThemeBind.backgroundColor(bottomButton2Container, Theme.key_windowBackgroundWhite, getResourceProvider());
+        ThemeBind.backgroundColor(bottomButton2Container, Theme.key_windowBackgroundWhite,
+                isHundredGramUserProfile() ? profileBodyChromeColors : getResourceProvider());
         View buttonShadow = new View(context);
-        ThemeBind.backgroundColor(buttonShadow, Theme.key_divider, resourcesProvider);
+        ThemeBind.backgroundColor(buttonShadow, Theme.key_divider,
+                isHundredGramUserProfile() ? profileBodyChromeColors : resourcesProvider);
         bottomButton2Container.addView(buttonShadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1.0f / AndroidUtilities.density, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, 0, 0, 0));
         bottomButton2 = new ButtonWithCounterView(context, resourcesProvider);
         bottomButton2.setText(getString(R.string.Save), false);
@@ -6357,7 +6430,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         iBlur3Capture = (c, p) -> {
             final ViewGroup root = (ViewGroup) fragmentView;
             final float colored = getBackdropProgress();
-            if (colored > 0f) {
+            final boolean graphiteBody = drawsGraphiteProfileBody();
+            if (graphiteBody) {
+                captureFillPaint.setColor(profileBodyChromeColors.getColor(Theme.key_windowBackgroundGray));
+                c.drawRect(p.left, p.top, p.right, p.bottom, captureFillPaint);
+            } else if (colored > 0f) {
                 // the profile's colours on the whole screen, as it draws them behind the list
                 backdrop.draw(c, colored);
             }
@@ -6374,13 +6451,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (mediaProgress > 0f) {
                 // going over to the media: the rows above them fade into the background of the pages
                 final float mediaTop = mediaProgress < 1f ? listView.getY() + sharedMediaLayout.getY() : Float.MAX_VALUE;
-                if (colored > 0f) {
+                if (graphiteBody) {
+                    captureFillPaint.setColor(profileBodyChromeColors.getColor(Theme.key_windowBackgroundGray));
+                    captureFillPaint.setAlpha((int) (255 * mediaProgress));
+                    c.drawRect(p.left, p.top, p.right, Math.min(p.bottom, mediaTop), captureFillPaint);
+                } else if (colored > 0f) {
                     c.save();
                     c.clipRect(p.left, p.top, p.right, Math.min(p.bottom, mediaTop));
                     backdrop.draw(c, mediaProgress);
                     c.restore();
                 }
-                if (colored < 1f) {
+                if (!graphiteBody && colored < 1f) {
                     captureFillPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
                     captureFillPaint.setAlpha((int) (255 * mediaProgress * (1f - colored)));
                     c.drawRect(p.left, p.top, p.right, Math.min(p.bottom, mediaTop), captureFillPaint);
@@ -8713,7 +8794,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 @Override
                 public float getProgress() {
                     // the colour's progress: the pages fade with the list in a transition, as the rest of the screen
-                    return backdrop.isReady() ? backdropColorProgress : 0f;
+                    return !drawsGraphiteProfileBody() && backdrop.isReady() ? backdropColorProgress : 0f;
                 }
 
                 @Override
@@ -13393,13 +13474,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean isHundredGramUserProfile() {
-        return userId != 0 && chatId == 0 && !isTopic && !isBot && !isSettings();
+        // All user pages, including bots and other people's profiles reached from a chat.
+        // Channel/group/topic pages and the legacy Settings route are not user profiles.
+        return userId != 0 && chatId == 0 && !isTopic && !isSettings();
+    }
+
+    private boolean drawsGraphiteProfileBody() {
+        return HundredGramGraphitePalette.profileBodyApplies(isHundredGramUserProfile());
     }
 
     @Override
     public Theme.ResourcesProvider getResourceProvider() {
-        // Keep explicit chat-derived providers authoritative; both the home and ordinary public user
-        // profile use the same local dynamic palette when no such provider was supplied.
+        // The header, avatar, menus and other native peer/chat decorations keep their original provider.
+        // Body/card paint and content colors separately use profileBodyChromeColors.
         return resourcesProvider != null || !isHundredGramUserProfile() ? resourcesProvider : profileSurfaceColors;
     }
 
@@ -17935,6 +18022,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             themeDelegateThemeColors();
             updateThemeColorsExtra();
             applyProfileHeaderColors();
+            if (isHundredGramUserProfile()) {
+                if (listView != null) listView.invalidate();
+                if (fragmentView != null) fragmentView.invalidate();
+                if (sharedMediaLayout != null) sharedMediaLayout.invalidatePagesBackground();
+            }
             if (isHundredGramUserProfile() && HundredGramGraphitePalette.applies(resourcesProvider)
                     && !isPulledDown && topView != null && peerColor == null && getBackdropProgress() <= 0f) {
                 topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
