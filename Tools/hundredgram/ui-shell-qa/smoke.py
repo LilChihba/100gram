@@ -156,7 +156,7 @@ class Lab:
         out = self.shell("pm","list","packages","-U",PKG)
         m = re.fullmatch(r"package:"+re.escape(PKG)+r" uid:(\d+)",out)
         check(m is not None, "Missing or ambiguous installed lab UID")
-        uid = m[1]
+        uid = self.uid = m[1]
         for table in ("iptables","ip6tables"):
             rule = ["OUTPUT","-m","owner","--uid-owner",uid,"-j","REJECT"]
             self.shell(table,"-I",*rule)
@@ -166,7 +166,7 @@ class Lab:
         size = re.findall(r"(\d+)x(\d+)", self.shell("wm","size"))[-1]
         self.viewport = 0,0,int(size[0]),int(size[1])
         self.a.out.mkdir(parents=True,exist_ok=True)
-        self.start()
+        self.prepared = True
 
     def seed_local_view(self):
         # This is not authentication. Use only a newly created empty package on an offline AVD.
@@ -193,6 +193,9 @@ class Lab:
         p = "/data/user/0/"+PKG+"/shared_prefs/"
         uid = self.shell("stat","-c","%u","/data/user/0/"+PKG)
         check(re.fullmatch(r"[1-9]\d{3,}",uid), "Invalid emulator UID")
+        self.shell("mkdir","-p",p)
+        self.shell("chown",uid+":"+uid,p)
+        self.shell("restorecon",p)
         for file in ("mainconfig","themeconfig"):
             m = ET.Element("map")
             if file == "mainconfig":
@@ -210,7 +213,6 @@ class Lab:
             self.shell("chown",uid+":"+uid,path)
             self.shell("chmod","600",path)
             self.shell("restorecon",path)
-        self.start()
 
     def sample(self, region):
         # AOSP raw screencap: header plus RGBA/RGBX. No external screenshot decoder.
@@ -235,59 +237,71 @@ class Lab:
         self.tap("100gram")
         self.wait(r"Categories|Категории")
 
-    def matrix(self):
-        self.shell("cmd","uimode","night","no")
-        self.fixture_settings("en")
+    def fresh(self, *, signed=False, language="en", dark=False, custom=False, large=False):
+        # Only the app installed by prepare(), on the very same isolated, disposable AVD.
+        check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
+              "Refusing scenario reset outside the freshly prepared emulator")
+        info = self.shell("pm","list","packages","-U",PKG)
+        check(info == "package:"+PKG+" uid:"+self.uid, "Refusing reset: lab UID changed")
+        self.shell("am","force-stop",PKG)
+        check(self.shell("pm","clear","--user","0",PKG)=="Success", "Cannot reset isolated render fixture")
+        for table in ("iptables","ip6tables"):
+            self.shell(table,"-C","OUTPUT","-m","owner","--uid-owner",self.uid,"-j","REJECT")
+        self.shell("cmd","uimode","night","yes" if dark else "no")
+        self.shell("settings","put","system","font_scale","1.5" if large else "1.0")
+        if signed or language != "en" or custom:
+            self.fixture_settings(language,custom)
+        if signed:
+            self.seed_local_view()
+        else:
+            self.start()
+
+    def light(self):
         self.wait(self.TAB_NAMES[0],bottom=True)
         time.sleep(1)
-        light = self.sample((.04,.24,.25,.68))
-        check(self.gray_ratio(light,24,7)<.2, "Light Chats canvas unexpectedly graphite")
         self.capture("chats-light")
-        self.shell("cmd","uimode","night","yes")
-        self.fixture_settings("en")
+        check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,7)<.2, "Light Chats canvas unexpectedly graphite")
+
+    def dark(self):
         self.wait(self.TAB_NAMES[0],bottom=True)
         time.sleep(2)
         self.capture("chats-dark")
-        dark = self.sample((.04,.24,.25,.68))
-        check(self.gray_ratio(dark,24,6)>.45, "Default dark Chats canvas is not near #181818")
-        header = self.sample((.04,.045,.95,.092))
-        check(self.gray_ratio(header,24,7)>.24, "Default dark header mismatches graphite")
+        check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,6)>.45, "Default dark Chats canvas is not near #181818")
+        check(self.gray_ratio(self.sample((.04,.045,.95,.092)),24,7)>.24, "Default dark header mismatches graphite")
         rect,_ = self.wait(self.TAB_NAMES[1],bottom=True)
         vw,vh = self.viewport[2:]
         pill = self.sample((rect[0]/vw,rect[1]/vh,rect[2]/vw,rect[3]/vh))
         check(self.gray_ratio(pill,35,8)>.16, "Bottom pill did not retain the raised graphite surface")
         self.visit_hub()
         self.capture("hub-dark")
-        self.fixture_settings("en",custom=True)
+
+    def custom(self):
         self.wait(self.TAB_NAMES[0],bottom=True)
         time.sleep(1)
         self.capture("chats-custom")
-        custom = self.sample((.04,.24,.25,.68))
-        check(custom != dark and self.gray_ratio(custom,24,5)<.5, "Explicit accent is being replaced by default graphite")
-        self.shell("cmd","uimode","night","no")
-        self.shell("settings","put","system","font_scale","1.5")
-        self.fixture_settings("ru")
+        check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,5)<.5, "Explicit accent is being replaced by default graphite")
+
+    def russian(self):
         self.wait(r"Чаты",bottom=True)
         self.visit_hub()
         self.wait("Категории")
+        self.capture("hub-large")
         self.seek(self.GHOST)
         self.wait(r"Предпросмотр · нужен плагин")
         self.wait(r"Читать при действиях")
         self.back()
-        self.capture("hub-large")
-        self.shell("settings","put","system","font_scale","1.0")
-        self.fixture_settings("ar")
-        arabic_chats = self.wait(self.TAB_NAMES[0],bottom=True)[0]
-        arabic_profile = self.wait(self.TAB_NAMES[3],bottom=True)[0]
-        check(arabic_chats[0] > arabic_profile[0], "RTL tabs failed to mirror their order")
+        self.wait("Категории")
+
+    def arabic(self):
+        chats = self.wait(self.TAB_NAMES[0],bottom=True)[0]
+        profile = self.wait(self.TAB_NAMES[3],bottom=True)[0]
+        check(chats[0] > profile[0], "RTL tabs failed to mirror their order")
         self.visit_hub()
-        tree = self.screen()
-        backs = [n for n in tree.iter("node") if n.get("class")=="android.widget.ImageButton"
+        self.capture("hub-rtl")
+        backs = [n for n in self.screen().iter("node") if n.get("class")=="android.widget.ImageButton"
                  and n.get("clickable")=="true" and n.get("content-desc")]
         check(any(int(re.findall(r"\d+",b.get("bounds",""))[0]) > self.viewport[2]//2 for b in backs),
               "RTL navigation prefix/back button did not mirror")
-        self.capture("hub-rtl")
-        print("PASS light vs default graphite vs non-default accent, Russian large text, mirrored Arabic UI")
 
     def category(self, title, example):
         self.seek(title)
@@ -370,11 +384,10 @@ class Lab:
                 self.category(title, example)
             else:
                 self.wait(title)
-        if deep:
-            self.plugin_flow()
 
     def nav(self):
         labels = self.TAB_NAMES
+        self.wait(labels[0],bottom=True)
         rects = []
         tree = self.screen()
         for label in labels:
@@ -401,27 +414,46 @@ class Lab:
         self.tap(labels[0], bottom=True)
         print("PASS four accessibility-labelled tabs, expected order/bounds, empty Feed, synthetic profile, Settings and Android Back")
 
-    def run_tests(self):
-        self.prepare()
+    def onboarding(self):
         self.wait(r"100gram(?:\s*·.*)?|100gram.*plugins|start messaging")
         self.capture("onboarding")
-        shell = (ROOT / "TMessagesProj/src/main/java/org/telegram/ui/HundredGramSettingsActivity.java").exists()
-        if shell:
-            self.tap("100gram")
-            self.wait(r"Categories|Категории")
-            self.capture("hub")
-            self.hub(deep=True)
-            self.back()
-            self.wait(r"100gram")
-        self.seed_local_view()
-        self.wait(r"Chats(?:[, ].*)?",bottom=True)
-        if shell:
-            self.nav()
-            self.matrix()
-        else:
-            self.capture("tabs")
-            print("Baseline smoke only; integrated visual shell not present in tested commit.")
-        print("PASS actual app onboarding and local synthetic shell (not authenticated)", flush=True)
+        self.tap("100gram")
+        self.wait(r"Categories|Категории")
+        self.capture("hub")
+        self.hub(deep=True)
+        self.back()
+        self.wait("100gram")
+
+    def plugins(self):
+        self.tap("100gram")
+        self.wait(r"Categories|Категории")
+        self.plugin_flow()
+
+    def run_tests(self):
+        self.prepare()  # Hard precondition: never continue after missing egress isolation.
+        stages = (
+            ("entry",{},self.onboarding), ("manager",{},self.plugins),
+            ("navigation",dict(signed=True),self.nav), ("light",dict(signed=True),self.light),
+            ("dark",dict(signed=True,dark=True),self.dark),
+            ("accent",dict(signed=True,dark=True,custom=True),self.custom),
+            ("large-ru",dict(signed=True,language="ru",large=True),self.russian),
+            ("rtl-ar",dict(signed=True,language="ar"),self.arabic),
+        )
+        failures = []
+        for label,options,exercise in stages:
+            self.fresh(**options)  # Reset/isolation failure is fatal, not an ordinary scenario failure.
+            try:
+                exercise()
+                print("PASS isolated scenario:",label,flush=True)
+            except (RuntimeError, ET.ParseError, sp.SubprocessError) as err:
+                failures.append(label)
+                print("FAIL isolated scenario:",label,type(err).__name__,str(err),flush=True)
+                # Capture only inside this app on the synthetic AVD (e.g. skip an open system picker).
+                try:
+                    self.capture("diagnostic-"+label)
+                except (RuntimeError, sp.SubprocessError):
+                    pass
+        check(not failures,"Failed isolated UI scenarios: "+", ".join(failures))
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)

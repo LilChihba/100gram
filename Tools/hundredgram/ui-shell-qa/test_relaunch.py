@@ -1,8 +1,10 @@
 """Fixture-only tests for safe hierarchy capture. No Android device is required."""
 import argparse
+import contextlib
+import io
 import subprocess as sp
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
 import smoke
 
@@ -49,6 +51,31 @@ class RelaunchTest(unittest.TestCase):
         with self.assertRaises(ET.ParseError):
             self.lab.screen()
         self.assertEqual(run.call_count,1)
+
+
+class IndependentStagesTest(unittest.TestCase):
+    def lab(self):
+        lab = smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic"):
+            setattr(lab,method,Mock())
+        return lab
+
+    def test_scenario_failure_preserves_fail_status_but_runs_unrelated_areas(self):
+        lab = self.lab()
+        lab.plugins.side_effect = RuntimeError("no import affordance")
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError,"Failed isolated UI scenarios: manager"):
+            lab.run_tests()
+        self.assertEqual(lab.fresh.call_count,8)
+        lab.arabic.assert_called_once()
+        lab.capture.assert_called_once_with("diagnostic-manager")
+
+    def test_failed_reset_or_firewall_check_stops_all_work(self):
+        lab = self.lab()
+        lab.fresh.side_effect = RuntimeError("cannot assure isolation")
+        with self.assertRaisesRegex(RuntimeError,"cannot assure isolation"):
+            lab.run_tests()
+        lab.onboarding.assert_not_called()
+        lab.capture.assert_not_called()
 
 
 if __name__ == "__main__":

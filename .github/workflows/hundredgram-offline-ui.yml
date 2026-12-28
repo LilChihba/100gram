@@ -85,5 +85,13 @@ jobs:
             ${{ runner.temp }}/hg-ui/hub-large.png
             ${{ runner.temp }}/hg-ui/hub-dark.png
             ${{ runner.temp }}/hg-ui/hub-rtl.png
+            ${{ runner.temp }}/hg-ui/diagnostic-entry.png
+            ${{ runner.temp }}/hg-ui/diagnostic-manager.png
+            ${{ runner.temp }}/hg-ui/diagnostic-navigation.png
+            ${{ runner.temp }}/hg-ui/diagnostic-light.png
+            ${{ runner.temp }}/hg-ui/diagnostic-dark.png
+            ${{ runner.temp }}/hg-ui/diagnostic-accent.png
+            ${{ runner.temp }}/hg-ui/diagnostic-large-ru.png
+            ${{ runner.temp }}/hg-ui/diagnostic-rtl-ar.png
           if-no-files-found: ignore
           retention-days: 3
