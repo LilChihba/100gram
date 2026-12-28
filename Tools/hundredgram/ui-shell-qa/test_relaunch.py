@@ -93,7 +93,7 @@ class RelaunchTest(unittest.TestCase):
 class IndependentStagesTest(unittest.TestCase):
     def lab(self):
         lab = smoke.Lab(argparse.Namespace(serial="emulator-5560"))
-        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata","profile_estimate","peer_profile"):
+        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata","profile_estimate","peer_profile","peer_profile_rtl"):
             setattr(lab,method,Mock())
         return lab
 
@@ -102,7 +102,7 @@ class IndependentStagesTest(unittest.TestCase):
         lab.plugins.side_effect = RuntimeError("no import affordance")
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError,"Failed isolated UI scenarios: manager"):
             lab.run_tests()
-        self.assertEqual(lab.fresh.call_count,12)
+        self.assertEqual(lab.fresh.call_count,13)
         lab.arabic.assert_called_once()
         lab.profile_metadata.assert_called_once()
         lab.capture.assert_called_once_with("diagnostic-manager")
@@ -121,7 +121,7 @@ class IndependentStagesTest(unittest.TestCase):
         lab.a.stage = "profile-metadata"
         with contextlib.redirect_stdout(io.StringIO()):
             lab.run_tests()
-        lab.fresh.assert_called_once_with(signed=True,dark=True,rich=True)
+        lab.fresh.assert_called_once_with(signed=True,dark=True,rich=True,bootstrap=True)
         lab.profile_metadata.assert_called_once()
         lab.nav.assert_not_called()
 
@@ -182,12 +182,13 @@ class MetadataFixtureTest(unittest.TestCase):
         self.assertEqual(len(set(smoke.artwork_cache_names())),2)
 
 
-    def test_metadata_relaunch_reseeds_same_local_user_after_real_sqlite_fixture(self):
+    def test_metadata_launch_seeds_one_local_user_after_stock_onboarding_cache(self):
         import pathlib
         import sqlite3
         lab=smoke.Lab(argparse.Namespace(serial="emulator-5560",avd="hg-ui-test"))
         lab.uid="10234"
         lab.prepared=True
+        lab.bootstrap_cache=True
         lab.wait=Mock()
         lab.seed_local_view=Mock()
         def shell(*args):
@@ -195,6 +196,8 @@ class MetadataFixtureTest(unittest.TestCase):
                 return lab.uid
             if args[:4]==("pm","list","packages","-U"):
                 return "package:"+smoke.PKG+" uid:"+lab.uid
+            if args[:2]==("test","-s"):
+                return "ready"
             if args[:2]==("test","-f") or args[:2]==("test","-d"):
                 return "no"
             return ""
@@ -213,6 +216,7 @@ class MetadataFixtureTest(unittest.TestCase):
         lab.run=Mock(side_effect=run)
         lab.seed_full_profile()
         self.assertEqual(written,[(smoke.FIXTURE_ID,smoke.tl_full_fixture(rich=True),0)])
+        lab.wait.assert_called_once_with(r"Start messaging|Начать общение",bottom=False)
         lab.seed_local_view.assert_called_once_with(full=True,user_id=smoke.FIXTURE_ID)
         self.assertIn(unittest.mock.call("iptables","-C","OUTPUT","-m","owner","--uid-owner",lab.uid,"-j","REJECT"),lab.shell.call_args_list)
         self.assertIn(unittest.mock.call("ip6tables","-C","OUTPUT","-m","owner","--uid-owner",lab.uid,"-j","REJECT"),lab.shell.call_args_list)
@@ -251,9 +255,69 @@ class MetadataFixtureTest(unittest.TestCase):
                                  [(smoke.PEER_FIXTURE_ID,smoke.tl_peer_full_fixture())])
         lab.patch_fixture_db.side_effect=patch
         lab.seed_peer_profile()
-        lab.fixture_settings.assert_called_once_with(peer=True)
+        lab.fixture_settings.assert_called_once_with(language="en",peer=True)
         lab.seed_local_view.assert_called_once_with()
 
+
+class V7AlignmentAndTintTest(unittest.TestCase):
+    def test_action_bounds_equal_both_directions(self):
+        for rtl,qr,calendar in (
+            (False,[340,100,388,148],[340,156,388,204]),
+            (True,[12,100,60,148],[12,156,60,204]),
+        ):
+            smoke.Lab.check_profile_action_alignment(qr,calendar,1,(0,0,400,700),rtl)
+        for shifted in ([334,156,382,204],[340,140,388,188],[340,156,382,204]):
+            with self.assertRaises(RuntimeError):
+                smoke.Lab.check_profile_action_alignment([340,100,388,148],shifted,1,(0,0,400,700),False)
+
+    def test_stock_tabs_measure_separate_icon_and_label_tints(self):
+        import struct
+        w,h=100,100
+        rect=[10,20,90,68]
+        pixels=bytearray(bytes((35,35,35,255))*w*h)
+        def paint(box,color):
+            x0,y0,x1,y1=box
+            for y in range(y0,y1):
+                for x in range(x0,x1):
+                    k=4*(y*w+x)
+                    pixels[k:k+4]=bytes(color+(255,))
+        def frame():
+            return struct.pack("<III",w,h,1)+pixels
+        paint((44,26,56,40),(255,255,255))
+        paint((30,52,70,62),(206,206,206)) # old inactive label color must not pass
+        icon,label=smoke.Lab.tab_color_counts(frame(),rect,1,selected=False)
+        self.assertGreater(icon,100)
+        self.assertEqual(label,0)
+        paint((30,52,70,62),(255,255,255))
+        self.assertEqual(smoke.Lab.tab_color_counts(frame(),rect,1,selected=False),(168,400))
+        self.assertEqual(smoke.Lab.tab_color_counts(frame(),rect,1,selected=False,avatar=True),(None,400))
+        paint((44,26,56,40),(136,191,255))
+        paint((30,52,70,62),(136,191,255))
+        self.assertEqual(smoke.Lab.tab_color_counts(frame(),rect,1,selected=True),(168,400))
+
+    def test_bootstrap_initializes_stock_native_cache_before_local_identity(self):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560",avd="hg-ui-test"))
+        lab.prepared=True
+        lab.uid="10234"
+        lab.run=Mock(return_value=b"hg-ui-test\nOK")
+        def shell(*args):
+            if args[:4]==("pm","list","packages","-U"):
+                return "package:"+smoke.PKG+" uid:"+lab.uid
+            if args[:2]==("pm","clear"):
+                return "Success"
+            return ""
+        lab.shell=Mock(side_effect=shell)
+        lab.fixture_settings=Mock()
+        lab.start=Mock()
+        lab.seed_local_view=Mock()
+        lab.fresh(signed=True,dark=True,language="ar",large=True,bootstrap=True)
+        self.assertTrue(lab.bootstrap_cache)
+        self.assertEqual(lab.fixture_language,"ar")
+        lab.start.assert_called_once_with()
+        lab.fixture_settings.assert_called_once_with("en",False)
+        lab.seed_local_view.assert_not_called()
+        for table in ("iptables","ip6tables"):
+            self.assertIn(unittest.mock.call(table,"-C","OUTPUT","-m","owner","--uid-owner",lab.uid,"-j","REJECT"),lab.shell.call_args_list)
 
 class CalendarOverlayTest(unittest.TestCase):
     @patch("smoke.time.sleep")
@@ -263,7 +327,8 @@ class CalendarOverlayTest(unittest.TestCase):
         lab.shell=Mock()
         lab.capture=Mock()
         lab.screen=Mock(return_value=ET.fromstring("<hierarchy/>"))
-        lab.nodes=Mock(side_effect=[[],[([900,800,1020,920],{})],[],[],[],[([900,800,1020,920],{})]])
+        lab.nodes=Mock(side_effect=[[],[],[([900,800,1020,920],{"clickable":"true"})],
+                                    [([900,800,1020,920],{})],[],[],[],[([900,800,1020,920],{})]])
         lab.wait=Mock(return_value=([450,925,1000,1050],{}))
         with contextlib.redirect_stdout(io.StringIO()):
             lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
@@ -272,39 +337,40 @@ class CalendarOverlayTest(unittest.TestCase):
         lab.wait.assert_called_once_with("Official date",seconds=6)
         lab.capture.assert_called_once_with("profile-date")
 
+    def test_unknown_external_action_is_read_only(self):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.shell=Mock()
+        lab.capture=Mock()
+        lab.tap=Mock()
+        lab.wait=Mock(side_effect=[([900,800,1020,920],{"clickable":"true"}),
+                                   ([100,920,900,1000],{"text":"Calendar: third-party bot @ayugrambot. Sends ID from your account."})])
+        lab.nodes=Mock(return_value=[])
+        with contextlib.redirect_stdout(io.StringIO()):
+            lab.verify_unknown_registration_disclosure()
+        self.assertEqual(lab.wait.call_args_list,[unittest.mock.call(lab.UNKNOWN_CALENDAR,enabled=True),
+                                                  unittest.mock.call(lab.UNKNOWN_DISCLOSURE)])
+        lab.tap.assert_not_called()
+        lab.shell.assert_not_called()
+        lab.capture.assert_called_once_with("profile-date-unavailable")
+
     @patch("smoke.time.sleep")
-    def test_unavailable_manual_action_must_be_visible(self, delay):
+    def test_refuses_calendar_tap_for_unknown_external_action(self, delay):
         lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
         lab.shell=Mock()
         lab.capture=Mock()
         lab.screen=Mock(return_value=ET.fromstring("<hierarchy/>"))
-        lab.nodes=Mock(side_effect=[[],[([900,800,1020,920],{})],[],[]])
-        lab.wait=Mock(return_value=([450,925,1000,1050],{}))
-        with self.assertRaisesRegex(RuntimeError,"only for an unresolved"):
-            lab.check_calendar_tooltip([900,800,1020,920],"Unknown","profile-date",manual=True)
-
-    def test_estimate_disclosure_is_cancelled_and_never_confirmed(self):
-        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560",avd="hg-ui-test"))
-        lab.prepared=True
-        lab.uid="10090"
-        lab.run=Mock(return_value=b"hg-ui-test\nOK\n")
-        lab.shell=Mock(return_value="package:"+smoke.PKG+" uid:10090")
         lab.nodes=Mock(return_value=[])
-        lab.wait=Mock()
-        lab.tap=Mock()
-        with contextlib.redirect_stdout(io.StringIO()):
-            lab.verify_manual_registration_cancel([900,800,1020,920])
-        self.assertEqual(lab.tap.call_args_list,[unittest.mock.call(lab.MANUAL_REGISTRATION),unittest.mock.call("Cancel|Отмена")])
-        self.assertIn(unittest.mock.call(lab.REGISTRATION_CONFIRM,enabled=True),lab.wait.call_args_list)
-        for table in ("iptables","ip6tables"):
-            self.assertIn(unittest.mock.call(table,"-C","OUTPUT","-m","owner","--uid-owner","10090","-j","REJECT"),lab.shell.call_args_list)
+        with self.assertRaisesRegex(RuntimeError,"Refusing calendar tap"):
+            lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
+        lab.shell.assert_not_called()
 
     @patch("smoke.time.sleep")
     def test_does_not_accept_missing_visible_message(self, delay):
         lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
         lab.shell=Mock()
         lab.capture=Mock()
-        lab.nodes=Mock(return_value=[])
+        lab.screen=Mock(return_value=ET.fromstring("<hierarchy/>"))
+        lab.nodes=Mock(side_effect=[[],[],[([900,800,1020,920],{"clickable":"true"})]])
         lab.wait=Mock(side_effect=RuntimeError("missing visible tooltip"))
         with self.assertRaisesRegex(RuntimeError,"missing visible tooltip"):
             lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
