@@ -151,7 +151,7 @@ assert "actionBar.setTitle(getString(R.string.ArchivedChats));" in dialogs
 assert "actionBar.setTitle(DialogObject.getName(community));" in dialogs
 assert "SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));" in dialogs
 brand = ET.parse(root / "res/values/hundredgram_brand.xml").getroot().find("string")
-assert brand.get("name") == "hundredgram_app_name" and brand.get("translatable") == "false" and brand.text == "100gram"
+assert brand.get("name") == "hundredgram_app_name" and brand.get("translatable") == "false" and brand.text == "100Gram"
 calls = (ui / "CallLogActivity.java").read_text()
 assert "presentFragment(new ContactsActivity(null))" in dialogs and "presentFragment(new CallLogActivity())" in dialogs
 assert "GroupCallShowInMainTabs" not in calls and "HideCallTab" not in calls

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hg_entry">100gram · Plugins</string>
+    <string name="hg_entry">100Gram · Plugins</string>
     <string name="hg_settings_hint">Install, review and manage local extensions</string>
-    <string name="hg_kicker">100GRAM  /  WORKSHOP</string>
+    <string name="hg_kicker">100Gram  /  WORKSHOP</string>
     <string name="hg_title">Plugin workshop</string>
     <string name="hg_subtitle">Small extensions, installed on this device. No account is needed here.</string>
     <string name="hg_import_title">Add a plugin</string>
@@ -25,7 +25,7 @@
     <string name="hg_ready">Ready</string>
     <string name="hg_loading">Working…</string>
     <string name="hg_file_source">Selected document</string>
-    <string name="hg_sample_source">Included with 100gram</string>
+    <string name="hg_sample_source">Included with 100Gram</string>
     <string name="hg_url_title">Public GitHub file</string>
     <string name="hg_url_info">Paste a public GitHub file link (/blob/) or a raw.githubusercontent.com link. Use a commit link to pin the version. No login, redirects or query parameters.</string>
     <string name="hg_url_hint">https://github.com/…/blob/…</string>
@@ -41,7 +41,7 @@
     <string name="hg_untrusted">This is not a verified publisher signature. Only install files from a source you trust.</string>
     <string name="hg_detail">Plugin details</string>
     <string name="hg_remove_confirm">Remove this plugin and its local effects?</string>
-    <string name="hg_format">100gram format only · 64 KiB maximum. Python and exteraGram .plugin scripts are not supported.</string>
+    <string name="hg_format">100Gram format only · 64 KiB maximum. Python and exteraGram .plugin scripts are not supported.</string>
     <string name="hg_error_import">Could not open this plugin. Check the source, format and 64 KiB limit.</string>
     <string name="hg_error_url">Could not fetch the file. Check the public GitHub link and connection.</string>
     <string name="hg_error_change">Changes were not saved. Check free space and the plugin version; only newer versions can replace an installed plugin.</string>

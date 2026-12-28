@@ -23,6 +23,8 @@ def checks(read):
         m = json.loads(local.decode("utf8"), object_pairs_hook=unique)
         assert set(m) == {"schemaVersion", "id", "version", "name", "description", "capabilities", key}
         assert m["schemaVersion"] == m["version"] == 1
+        if filename == "welcome":
+            assert m["name"] == "Знакомство с 100Gram"
         assert re.fullmatch(r"[a-z][a-z0-9._-]{2,63}", m["id"])
         assert m["capabilities"] == [cap] and 1 <= len(m[key]) <= 8
         for item in m[key]:
@@ -72,7 +74,7 @@ def checks(read):
     assert b"setImageResource(R.mipmap.hundredgram_launcher)" in hub
     assert b"setImageResource(R.drawable.hundredgram_mark)" not in hub
     label = ET.fromstring(read(base + "values/hundredgram_brand.xml")).find("string")
-    assert label.get("name") == "hundredgram_app_name" and label.text == "100gram"
+    assert label.get("name") == "hundredgram_app_name" and label.text == "100Gram"
     for variant in ["afatDebug", "afatStandalone"]:
         app = ET.fromstring(read("TMessagesProj_AppStandalone/src/" + variant + "/AndroidManifest.xml")).find("application")
         assert app.get(A + "label") == "@string/hundredgram_app_name"
@@ -80,7 +82,18 @@ def checks(read):
         aliases = app.findall("activity-alias")
         assert len(aliases) == 5
         for alias in aliases:
+            # Aliases inherit the app label, rather than a separate translated Telegram label.
+            assert alias.get(A + "label") in (None, "@string/hundredgram_app_name")
             assert alias.get(A + "icon") == alias.get(A + "roundIcon") == "@mipmap/hundredgram_launcher"
+    base_manifest = ET.fromstring(read("TMessagesProj/src/main/AndroidManifest.xml"))
+    base_app = base_manifest.find("application")
+    launch = [item for item in base_app.findall("activity")
+              if item.get(A + "name") == "org.telegram.ui.LaunchActivity"]
+    assert len(launch) == 1 and launch[0].get(A + "label") in (None, "@string/hundredgram_app_name")
+    launcher_aliases = [item for item in base_app.findall("activity-alias")
+                        if item.get(A + "name", "").endswith("Icon")]
+    assert len(launcher_aliases) == 6 and all(item.get(A + "label") in
+               (None, "@string/hundredgram_app_name") for item in launcher_aliases)
     assert b"APP_PACKAGE=org.lilchihba.hundredgram" in read("gradle.properties").splitlines()
 
 

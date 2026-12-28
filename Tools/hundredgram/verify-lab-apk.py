@@ -38,7 +38,7 @@ def main():
     apksigner = args.tools / ("apksigner.bat" if windows else "apksigner")
     dump = run(aapt, "dump", "badging", args.apk)
     check("package: name='org.lilchihba.hundredgram.web'" in dump, "Unexpected application ID")
-    check("application-label:'100gram'" in dump, "Unexpected canonical label")
+    check("application-label:'100Gram'" in dump, "Unexpected canonical label")
     locales = next((line for line in dump.splitlines() if line.startswith("locales:")), "")
     check("'ru'" in locales, "Russian workshop resources were stripped")
     check("uses-permission: name='android.permission.INTERNET'" in dump, "Missing permission for HTTPS imports")

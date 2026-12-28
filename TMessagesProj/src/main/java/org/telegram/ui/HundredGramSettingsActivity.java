@@ -141,7 +141,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         body.setPadding(dp(12), dp(page == Page.HOME ? 6 : 8), dp(12), dp(24));
         scroll.addView(body, new ScrollView.LayoutParams(MATCH, WRAP));
         fragmentView = scroll;
-        if (Build.VERSION.SDK_INT >= 28) scroll.setAccessibilityPaneTitle(getString(page.label));
+        if (Build.VERSION.SDK_INT >= 28) scroll.setAccessibilityPaneTitle(page == Page.HOME ? context.getString(R.string.hg_hub_name) : getString(page.label));
         if (page == Page.HOME) home(context);
         return fragmentView;
     }
@@ -203,7 +203,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         glyph.setImageResource(R.mipmap.hundredgram_launcher);
         glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
         identity.addView(glyph, new LinearLayout.LayoutParams(dp(76), dp(76)));
-        TextView name = label(context, getString(R.string.hg_hub_name), 24, Tone.INK, true);
+        TextView name = label(context, context.getString(R.string.hg_hub_name), 24, Tone.INK, true);
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(9), 0, 0);
         heading(name);
