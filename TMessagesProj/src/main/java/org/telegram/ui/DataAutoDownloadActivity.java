@@ -144,6 +144,10 @@ public class DataAutoDownloadActivity extends BaseFragment {
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -172,7 +176,7 @@ public class DataAutoDownloadActivity extends BaseFragment {
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
         listView.setVerticalScrollBarEnabled(false);
         listView.setSectionsDrawBackground(true);
@@ -428,7 +432,7 @@ public class DataAutoDownloadActivity extends BaseFragment {
                         linearLayout.addView(checkCell[0], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
                         checkCell[0].setOnClickListener(v -> checkCell[0].setChecked(!checkCell[0].isChecked()));
 
-                        ThemeBind.backgroundColor(infoCell, Theme.key_windowBackgroundGray);
+                        ThemeBind.backgroundColor(infoCell, Theme.key_windowBackgroundGray, getResourceProvider());
                         linearLayout.addView(infoCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
                         if (position == videosRow) {

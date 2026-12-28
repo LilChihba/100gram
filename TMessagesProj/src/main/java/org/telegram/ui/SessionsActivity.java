@@ -201,6 +201,10 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -233,7 +237,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         emptyView = new EmptyTextProgressView(context);
         emptyView.showProgress();
 
-        listView = new RecyclerListView(context) {
+        listView = new RecyclerListView(context, getResourceProvider()) {
             @Override
             public Integer getSelectorColor(int position) {
                 if (position == terminateAllSessionsRow) {

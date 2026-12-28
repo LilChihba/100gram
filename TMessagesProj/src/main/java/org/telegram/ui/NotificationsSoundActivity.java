@@ -181,7 +181,7 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
 
     @Override
     public Theme.ResourcesProvider getResourceProvider() {
-        return resourcesProvider;
+        return HundredGramGraphitePalette.settings(resourcesProvider);
     }
 
     private int creationCellsBackgroundColor, creationCellsIconColor;
@@ -392,7 +392,7 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
         fragmentView = containerView = new FrameLayout(context);
         FrameLayout frameLayout = containerView;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
         listView.setSectionsDrawBackground(true);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -684,18 +684,18 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
             switch (viewType) {
                 case 0:
                     view = new ToneCell(context, resourcesProvider);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, resourcesProvider);
+                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, NotificationsSoundActivity.this.getResourceProvider());
                     break;
                 default:
                 case 1:
                     view = new HeaderCell(context, resourcesProvider);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, resourcesProvider);
+                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, NotificationsSoundActivity.this.getResourceProvider());
                     break;
                 case 2:
                     CreationTextCell creationTextCell = new CreationTextCell(context, 70, resourcesProvider);
                     creationTextCell.startPadding = 61;
                     view = creationTextCell;
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, resourcesProvider);
+                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, NotificationsSoundActivity.this.getResourceProvider());
                     break;
                 case 3:
                     view = new ShadowSectionCell(context, resourcesProvider);

@@ -82,9 +82,9 @@ public class Probe {
             info.a.id=4;expect(!HundredGramGraphitePalette.applies(null));expect(nativePlugin());info.a.id=0;
             info.a.id=101;expect(nativePlugin());info.a.id=0;
             ThemeAccent original=info.a;info.a=null;expect(nativePlugin());info.a=original;
-            expect(p(true,false,null,key_windowBackgroundGray)==0xff101010);
-            expect(p(true,false,null,key_actionBarDefault)==0xff101010);
-            expect(p(true,false,null,key_windowBackgroundWhite)==0xff181818);
+            expect(p(true,false,null,key_windowBackgroundGray)==0xff181818);
+            expect(p(true,false,null,key_actionBarDefault)==0xff181818);
+            expect(p(true,false,null,key_windowBackgroundWhite)==0xff232323);
             expect(p(true,false,null,key_windowBackgroundWhiteBlackText)==0xfff4f4f4);
             expect(p(true,false,null,key_divider)==0xff383838);
             expect(p(true,true,null,key_windowBackgroundWhite)==key_windowBackgroundWhite); // colored peer
@@ -96,8 +96,9 @@ public class Probe {
             expect(HundredGramGraphitePalette.profileBodyApplies(true));
             expect(!HundredGramGraphitePalette.profileBodyApplies(false));
             for(ResourcesProvider delegated:new ResourcesProvider[]{null,key->777}) {
-                expect(body(true,delegated,key_windowBackgroundGray)==0xff101010);
-                expect(body(true,delegated,key_windowBackgroundWhite)==0xff181818);
+                expect(body(true,delegated,key_windowBackgroundGray)==0xff181818);
+                expect(body(true,delegated,key_actionBarDefault)==0xff181818);
+                expect(body(true,delegated,key_windowBackgroundWhite)==0xff232323);
                 expect(body(true,delegated,key_windowBackgroundWhiteBlackText)==0xfff4f4f4);
                 expect(body(true,delegated,key_windowBackgroundWhiteGrayText2)==0xffcecece);
                 expect(body(true,delegated,key_divider)==0xff383838);
@@ -186,8 +187,8 @@ assert "musicBannerRow = rowCount++" not in info
 draw_bg = recycler.split("public static void drawBackgroundRect(", 1)[1].split("public void drawBackgroundRect(", 1)[0]
 assert "Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)" in draw_bg
 assert "canvas.drawRoundRect" in draw_bg and "sectionBackgroundPath.addRoundRect" in draw_bg
-assert contrast(0xf4f4f4,0x181818)>=4.5 and contrast(0xcecece,0x181818)>=4.5
-print("Profile body/info: all user routes, including other peers with explicit chat providers; #101010/#181818 body and native decorative hero, exact draw/card/capture branches retained.")
+assert contrast(0xf4f4f4,0x232323)>=4.5 and contrast(0xcecece,0x232323)>=4.5
+print("Profile body/info: all user routes, including other peers with explicit chat providers; #181818/#232323 uniform body/card and native decorative hero, exact draw/card/capture branches retained.")
 
 # Verify the actual standalone manager's color selection invokes the tested accent predicate,
 # applies theme colors on that branch, and keeps the original fixed light and graphite paths.
@@ -201,3 +202,37 @@ assert "panel = Theme.getColor(Theme.key_windowBackgroundWhite)" in native
 assert "bg = night ? Color.BLACK : 0xFFF2F2F7" in palette
 assert "bg = HundredGramGraphitePalette.SURFACE" in palette and "panel = HundredGramGraphitePalette.CARD" in palette
 print("Plugin manager theme: exact non-home built-in accent #4 regression fixed; factory light/dark, explicit themes, wallpaper and native panel bindings checked.")
+
+# Confirm actual root/list/section bindings of native settings destinations, not just
+# a uniform constant in the helper. No chat or wallpaper preview is recolored.
+helper = (root / "HundredGramGraphitePalette.java").read_text()
+assert "PROFILE_SURFACE = SURFACE" in helper and "PROFILE_CARD = CARD" in helper
+fade = profile.split("private void updateHeaderFadeColor()", 1)[1].split("private void drawBackdropCard(", 1)[0]
+assert "ColorUtils.blendARGB(color, backdrop.getTopColor(), colored)" in fade
+assert "profileBodyChromeColors.getColor(Theme.key_windowBackgroundGray), getHeaderSimpleFactor()" in fade
+local_lists = ["ThemeActivity.java","SessionsActivity.java","LanguageSelectActivity.java","LiteModeSettingsActivity.java","FiltersSetupActivity.java","PrivacyControlActivity.java","PrivacyUsersActivity.java","NotificationsCustomSettingsActivity.java","DataAutoDownloadActivity.java","SaveToGallerySettingsActivity.java","ProxyListActivity.java","FilterCreateActivity.java","ChangeUsernameActivity.java","CacheControlActivity.java"]
+for name in local_lists:
+    activity = (root / name).read_text()
+    assert "HundredGramGraphitePalette.settings(super.getResourceProvider())" in activity, name
+    assert "new RecyclerListView(context, getResourceProvider())" in activity, name
+for name in ("NotificationsSettingsActivity.java", "PrivacySettingsActivity.java", "DataSettingsActivity.java"):
+    activity = (root / name).read_text()
+    assert "HundredGramGraphitePalette.settings(super.getResourceProvider())" in activity
+    assert "new RecyclerListView(context, getResourceProvider())" in activity
+for name in ("UserInfoActivity.java", "PasskeysActivity.java", "AutoDeleteMessagesActivity.java"):
+    assert "HundredGramGraphitePalette.settings(super.getResourceProvider())" in (root / name).read_text()
+auto = (root / "AutoDeleteMessagesActivity.java").read_text()
+assert "new SectionsScrollView(getContext(), mainContainer, getResourceProvider())" in auto
+assert "ThemeBind.backgroundColor(checkBoxContainer, Theme.key_windowBackgroundWhite, getResourceProvider())" in auto
+sound = (root / "NotificationsSoundActivity.java").read_text()
+assert "HundredGramGraphitePalette.settings(resourcesProvider)" in sound
+assert "new RecyclerListView(context, getResourceProvider())" in sound
+usage = (root / "DataUsage2Activity.java").read_text()
+assert "HundredGramGraphitePalette.settings(resourcesProvider)" in usage
+assert "super(context, DataUsage2Activity.this.getResourceProvider())" in usage
+theme = (root / "ThemeActivity.java").read_text()
+assert "new ThemePreviewMessagesCell(context, parentLayout, 0)" in theme and "new ThemePreviewMessagesCell(mContext, parentLayout, 0)" in theme
+hub = (root / "HundredGramSettingsActivity.java").read_text()
+assert "palette[Tone.BACKGROUND.ordinal()] = HundredGramGraphitePalette.SURFACE" in hub
+assert "palette[Tone.SURFACE.ordinal()] = HundredGramGraphitePalette.CARD" in hub
+print("Uniform graphite: profile and direct/subordinate settings use #181818 roots, #232323 cards; native chat preview, hero and custom providers retained.")

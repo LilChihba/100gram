@@ -122,6 +122,10 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -194,7 +198,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         emptyView.showTextView();
         emptyView.setShowAtCenter(true);
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
         listView.setEmptyView(emptyView);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
