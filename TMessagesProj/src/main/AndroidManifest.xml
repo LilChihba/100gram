@@ -213,6 +213,11 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
 
+        <activity android:name="org.telegram.ui.hundredgram.PluginManagerActivity"
+            android:exported="false"
+            android:label="@string/hg_entry"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
         <activity
             android:name="org.telegram.ui.LaunchActivity"
             android:theme="@style/Theme.TMessages.Start"

@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Fast, offline integration contract for entry points and the source of Android manager resources.
+Does not stand in for the on-device importer and lifecycle tests."""
+import pathlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+root = pathlib.Path(__file__).resolve().parents[2]
+src = root / "TMessagesProj/src/main"
+ui = src / "java/org/telegram/ui"
+manager = (ui / "hundredgram/PluginManagerActivity.java").read_text()
+routes = [(ui / name).read_text() for name in ("IntroActivity.java", "LoginActivity.java", "SettingsActivity.java")]
+manifest = ET.parse(src / "AndroidManifest.xml")
+ns = "{http://schemas.android.com/apk/res/android}"
+target = "org.telegram.ui.hundredgram.PluginManagerActivity"
+activity = [node for node in manifest.iter("activity") if node.get(ns+"name") == target]
+assert len(activity) == 1 and activity[0].get(ns+"exported") == "false"
+assert not activity[0].findall("intent-filter")
+for route in routes:
+    assert target+".open(getParentActivity())" in route
+assert "R.drawable.hg_plugin_mark" in routes[2]
+for bucket in ("values", "values-ru"):
+    strings = ET.parse(src / f"res/{bucket}/hg_plugins.xml").getroot()
+    keys = [v.get("name") for v in strings]
+    assert len(set(keys)) == len(keys)
+    assert all(v.text for v in strings)
+    needed = set(re.findall(r"R\.string\.(hg_\w+)", manager + "\n".join(routes)))
+    assert not needed.difference(keys), (bucket, needed.difference(keys))
+assert "Intent.ACTION_OPEN_DOCUMENT" in manager and "Intent.CATEGORY_OPENABLE" in manager
+assert "PluginDownload.fetch(value)" in manager and "store.preview(data)" in manager
+assert "store.install(candidate.bytes)" in manager
+assert "store.setEnabled(" in manager and "store.setSafeMode(" in manager
+assert "store.remove(" in manager and "store.activeCards()" in manager
+assert "DraftPicker.show(this" in manager
+assert "DraftPicker.insertAtCursor(trial, value)" in manager and "trial.setSaveEnabled(false)" in manager
+assert not any(x in manager for x in ("addJavascriptInterface", "WebView(", "DexClassLoader", "MessagesController", "ConnectionsManager", "MANAGE_EXTERNAL_STORAGE", "takePersistableUriPermission"))
+ET.parse(src / "res/drawable/hg_plugin_mark.xml")
+print("100gram manager integration contract passed: 3 entry points, private activity, EN/RU resources, SAF/link review and local-only effects.")
