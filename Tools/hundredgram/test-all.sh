@@ -12,3 +12,4 @@ python3 Tools/hundredgram/draft-test/test.py
 python3 Tools/hundredgram/login-test/test.py
 python3 Tools/hundredgram/login-test/dialog.py
 python3 Tools/hundredgram-tests/plugin_screen.py
+python3 -m unittest discover -s Tools/hundredgram/ui-shell-qa -p 'test_*.py'
