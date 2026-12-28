@@ -435,7 +435,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         });
 
         frameContainerView.addView(themeFrameLayout, LayoutHelper.createFrame(64, 64, Gravity.TOP | Gravity.RIGHT, 0, themeMargin, themeMargin, 0));
-        pluginsEntry = org.telegram.ui.hundredgram.PluginManagerActivity.entry(context, () -> org.telegram.ui.hundredgram.PluginManagerActivity.open(getParentActivity()));
+        pluginsEntry = org.telegram.ui.hundredgram.PluginManagerActivity.entry(context, () -> presentFragment(new HundredGramSettingsActivity()));
+        pluginsEntry.setText(org.telegram.messenger.LocaleController.getString(R.string.HgNavModEntry));
         pluginsEntry.setMinHeight(dp(48));
         FrameLayout pluginsFooter = new FrameLayout(context);
         pluginsFooter.addView(pluginsEntry, LayoutHelper.createFrame(

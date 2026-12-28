@@ -396,8 +396,9 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
             if (child.getVisibility() != View.VISIBLE) continue;
 
-            if (x >= child.getLeft() && x <= child.getRight()
-                    && y >= child.getTop() && y <= child.getBottom()) {
+            // The animated layout translates children (also when mirrored).
+            if (x >= child.getX() && x <= child.getX() + child.getWidth()
+                    && y >= child.getY() && y <= child.getY() + child.getHeight()) {
                 return child;
             }
         }

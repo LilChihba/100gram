@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HgNavChats">Чаты</string>
+    <string name="HgNavFeed">Лента</string>
+    <string name="HgNavSettings">Настройки</string>
+    <string name="HgNavProfile">Профиль</string>
+    <string name="HgNavFeedEmpty">Нет плагина ленты</string>
+    <string name="HgNavModEntry">100gram</string>
+    <string name="HgNavModHint">Интерфейс и плагины</string>
+</resources>
