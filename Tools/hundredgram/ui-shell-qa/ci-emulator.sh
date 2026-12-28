@@ -3,8 +3,11 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 : "${ANDROID_HOME:?}" "${HG_LAB_APK:?}" "${GITHUB_RUN_ID:?}"
-python3 Tools/hundredgram/ui-shell-qa/verify-localization.py "$HG_LAB_APK"
 bash Tools/hundredgram/ui-shell-qa/build-component-probe.sh --sign "$HG_LAB_APK"
+# The two disposable APKs share the same fresh lab certificate; non-signature
+# app entry hashes have already been compared against the exact native build.
+export HG_LAB_APK="$RUNNER_TEMP/hg-component-probe/neutral-target.apk"
+python3 Tools/hundredgram/ui-shell-qa/verify-localization.py "$HG_LAB_APK"
 probe_apk="$RUNNER_TEMP/hg-component-probe/probe.apk"
 export ANDROID_AVD_HOME="$RUNNER_TEMP/hg-avd-home"
 mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/hg-ui"
