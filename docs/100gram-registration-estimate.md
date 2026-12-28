@@ -37,6 +37,21 @@ Calibration output at the pinned revision:
 
 The post-filter holdout figures reuse the calibration set to identify bad blocks, so they are not independent validation or a promised error bound. An unseen account may differ by more than these observed errors. We show an approximate month with a visible caveat; sparse and contradictory ranges remain unavailable. In particular, supported bands are only a subset of the full ID range.
 
+## Coverage gaps and independent-source check (2026-12-28)
+
+The current 87 disjoint aggregate bands cover 1,957 million possible numeric ID values, not an estimated count or proportion of actual Telegram accounts. A particularly large unsupported interval is **369 million (inclusive) to 5,023 million (exclusive)**. The nearby reliable model bins correspond to February 2017 and December 2021; this does not establish a registration date for any account in the interval, including spring 2017. Accounts in gaps elsewhere are likewise unsupported. The app deliberately refuses to extrapolate over these gaps.
+
+The [official Telegram action-bar documentation](https://core.telegram.org/api/action-bar#account-information) describes registration-month metadata for first-contact information. The [TDLib account-info reference](https://core.telegram.org/tdlib/docs/classtd_1_1td__api_1_1account_info.html) also permits unknown month/year values. Its absence is normal; 100gram never initiates a contact or extra lookup to obtain it.
+
+A further public-source review found no new independent, suitably licensed user-account calibration covering the missing years:
+
+* [AmanoTeam/python-getids](https://github.com/AmanoTeam/python-getids) and [SantiiRepair/tdage](https://github.com/SantiiRepair/tdage) are MIT utilities based on the small historical anchor table. Their observations within the large gap were already represented in the pinned source; adopting them would not provide independent validation or fill the gap.
+* [dizzycoder1112/telegram-user-creation-date-estimate](https://github.com/dizzycoder1112/telegram-user-creation-date-estimate) uses the same inherited table. [lastochkin-group/telegram-account-age-estimator](https://github.com/lastochkin-group/telegram-account-age-estimator) supplied no independent gap observations or explicit reusable dataset license.
+* [TGScope's channel-ID research](https://tgscope.io/rnd/telegram-channel-id-clock) concerns a different identifier namespace, not user registration. Message archives provide evidence that an account existed by a given date, not the month it was created.
+* Public descriptions of remote registration-date services and bot interfaces do not provide a compatible independently verifiable aggregate calibration artifact. We neither query such services nor import their data.
+
+A future expansion requires genuinely independent, permissively licensed calibration aggregates with documented provenance, enough observations per interval, and holdout error checks. Raw personal account data and guesses from private profiles are not inputs. Until then, the current exact/approximate/unavailable behavior remains unchanged.
+
 ## MIT attribution and notice
 
 MIT License
