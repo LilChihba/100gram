@@ -36,13 +36,13 @@ class MusicBannerTest(unittest.TestCase):
     def test_identity_reads_only_disclosed_information(self):
         self.assertIn('getMessagesController().getPeerSettings(userId)', P)
         self.assertIn('settings.registration_month', P)
-        self.assertIn('UserInfoCell.displayDate(month)', P)
+        self.assertIn('UserInfoCell.displayDate(result.month)', P)
         self.assertIn('R.string.hg_profile_registration_unknown', P)
         self.assertIn('AndroidUtilities.addToClipboard(Long.toString(userId))', P)
         self.assertRegex(P, r'usernameRow = rowCount\+\+;\s*\}\s*identityRow = rowCount\+\+;')
         cell = (UI / 'Cells/ProfileIdentityCell.java').read_text()
         self.assertIn('calendar.setOnClickListener', cell)
         self.assertIn('copy.setOnClickListener', cell)
-        src = P.split('private void showRegistrationMonth()', 1)[1].split('private void openProfileMusic()', 1)[0]
+        src = P.split('private CharSequence registrationMonthHintText()', 1)[1].split('private void openProfileMusic()', 1)[0]
         self.assertNotIn('.dc_id', src)
         self.assertNotIn('sendRequest(', src)

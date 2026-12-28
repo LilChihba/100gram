@@ -5,5 +5,10 @@
     <string name="hg_profile_id_copied">Telegram ID copied</string>
     <string name="hg_profile_registration">Registration date</string>
     <string name="hg_profile_registration_unknown">Registration date unavailable</string>
-    <string name="hg_profile_registration_unavailable">Telegram has not shared a registration month for this profile.</string>
+    <string name="hg_profile_registration_unavailable">Telegram has not shared it, and there is no reliable ID estimate.</string>
+    <string name="hg_profile_registration_self_exact">You created your account: %1$s.</string>
+    <string name="hg_profile_registration_peer_exact">Account created: %1$s.</string>
+    <string name="hg_profile_registration_self_estimate">You created your account approximately %1$s.</string>
+    <string name="hg_profile_registration_peer_estimate">Account created approximately %1$s.</string>
+    <string name="hg_profile_registration_estimate_note">Estimated from public Telegram ID ranges; it could be off by several months.</string>
 </resources>

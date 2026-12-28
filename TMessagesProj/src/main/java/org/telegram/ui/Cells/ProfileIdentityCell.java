@@ -8,6 +8,8 @@ import android.graphics.Canvas;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.WindowManager;
+import android.widget.PopupWindow;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -17,6 +19,8 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 
+import java.util.function.Supplier;
+
 /** The number and the registration calendar are independent accessible actions. */
 public final class ProfileIdentityCell extends LinearLayout {
     private final Theme.ResourcesProvider colors;
@@ -25,8 +29,11 @@ public final class ProfileIdentityCell extends LinearLayout {
     private final ImageButton calendar;
     private int primary, secondary, selector;
     private boolean colorsSet;
+    private long boundId;
+    private PopupWindow registrationHint;
+    private final Runnable hideRegistrationHint = this::dismissRegistrationHint;
 
-    public ProfileIdentityCell(Context context, Theme.ResourcesProvider colors, Runnable onCopy, Runnable onCalendar) {
+    public ProfileIdentityCell(Context context, Theme.ResourcesProvider colors, Runnable onCopy, Supplier<CharSequence> onCalendar) {
         super(context);
         this.colors = colors;
         final boolean rtl = LocaleController.isRTL;
@@ -53,7 +60,7 @@ public final class ProfileIdentityCell extends LinearLayout {
         calendar.setScaleType(ImageView.ScaleType.CENTER);
         calendar.setImageResource(R.drawable.msg_calendar);
         calendar.setContentDescription(getString(R.string.hg_profile_registration));
-        calendar.setOnClickListener(v -> onCalendar.run());
+        calendar.setOnClickListener(v -> showRegistrationHint(onCalendar.get()));
         calendar.setFocusable(true);
         LayoutParams cp = new LayoutParams(0, -2, 1f);
         LayoutParams cal = new LayoutParams(dp(48), dp(48));
@@ -75,9 +82,63 @@ public final class ProfileIdentityCell extends LinearLayout {
     }
 
     public void bind(long id) {
+        if (boundId != id) dismissRegistrationHint();
+        boundId = id;
         String value = Long.toString(id); // Keep the full 64-bit ID, without separators.
         number.setText(value);
         copy.setContentDescription(getString(R.string.hg_profile_copy_id) + ": " + value);
+    }
+
+    /** A lightweight, tap-only bubble anchored to the calendar; never opens a dialog or activity. */
+    private void showRegistrationHint(CharSequence message) {
+        dismissRegistrationHint();
+        if (TextUtils.isEmpty(message) || !calendar.isAttachedToWindow()) return;
+        final boolean rtl = LocaleController.isRTL;
+        final TextView label = new TextView(getContext());
+        label.setText(message);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        label.setTextColor(Theme.getColor(Theme.key_undo_infoColor, colors));
+        label.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        label.setTextDirection(rtl ? TEXT_DIRECTION_FIRST_STRONG_RTL : TEXT_DIRECTION_FIRST_STRONG_LTR);
+        label.setPadding(dp(13), dp(10), dp(13), dp(10));
+        label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+
+        final int width = Math.min(dp(300), Math.max(dp(120), getResources().getDisplayMetrics().widthPixels - dp(24)));
+        final PopupWindow hint = new PopupWindow(label, width, LayoutParams.WRAP_CONTENT, false);
+        hint.setBackgroundDrawable(Theme.createRoundRectDrawable(dp(12), Theme.getColor(Theme.key_undo_background, colors)));
+        hint.setElevation(dp(4));
+        hint.setOutsideTouchable(true);
+        hint.setClippingEnabled(true);
+        hint.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        label.setOnClickListener(v -> dismissRegistrationHint());
+        hint.setOnDismissListener(() -> {
+            if (registrationHint == hint) {
+                registrationHint = null;
+                calendar.removeCallbacks(hideRegistrationHint);
+            }
+        });
+        registrationHint = hint;
+        try {
+            // The platform positions and clips the non-modal popup around this exact anchor.
+            hint.showAsDropDown(calendar, 0, dp(4), rtl ? Gravity.LEFT : Gravity.RIGHT);
+        } catch (WindowManager.BadTokenException ignored) {
+            dismissRegistrationHint();
+            return;
+        }
+        calendar.announceForAccessibility(message);
+        calendar.postDelayed(hideRegistrationHint, 6500);
+    }
+
+    public void dismissRegistrationHint() {
+        calendar.removeCallbacks(hideRegistrationHint);
+        PopupWindow hint = registrationHint;
+        registrationHint = null;
+        if (hint != null) hint.dismiss();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        dismissRegistrationHint();
+        super.onDetachedFromWindow();
     }
 
     private void updateColors() {
