@@ -72,7 +72,7 @@ public final class ManualLookupProbe {
         check(parse(json("EXACT", "01.04.2017"), json("INTERPOLATED", "01.05.2017")) == null);
         check(ManualRegistrationLookup.parseResults(Collections.nCopies(17, json("EXACT","01.04.2017")), NOW) == null);
         Test success = new Test();
-        // Merely binding/presenting the disclosure creates no request; only the real tap dispatcher starts it.
+        // Merely binding the calendar accessibility action creates no request; only the real tap dispatcher starts it.
         final int[] local = {0};
         Runnable localHint = () -> local[0]++;
         check(success.mock.resolves == 0 && success.mock.queries == 0 && success.result.isEmpty());
@@ -115,7 +115,7 @@ public final class ManualLookupProbe {
         timeout.start(); timeout.resolved(); timeout.lookup.timeout();
         timeout.unavailable(); timeout.reply(json("EXACT","01.04.2017"));
         check(timeout.result.size() == 1 && timeout.mock.cancels == 1 && timeout.mock.queries == 1);
-        System.out.println("PASS labelled calendar tap, no bind/hidden-label/duplicate request, bounded parser, denial, cancel, account guard and timeout");
+        System.out.println("PASS icon-only calendar tap, no bind/clipped/stale-action/duplicate request, bounded parser, denial, cancel, account guard and timeout");
     }
 }
 """
@@ -130,6 +130,89 @@ class ManualRegistrationTest(unittest.TestCase):
                             str(HG / "ManualRegistrationLookup.java"), str(probe)], check=True)
             subprocess.run(["java", "-cp", str(out),
                             "org.telegram.messenger.hundredgram.ManualLookupProbe"], check=True)
+
+    def test_actual_icon_visibility_and_stale_action_gate(self):
+        # Compile the actual two small production methods against a synthetic view,
+        # not a copy of the gate or an Android account/network.
+        cell = (JAVA / "ui/Cells/ProfileIdentityCell.java").read_text()
+        start = cell.index("    private void refreshRegistrationAction()")
+        end = cell.index("    public void setRegistrationLookupRunning", start)
+        methods = cell[start:end]
+        harness = r"""
+import java.util.function.BooleanSupplier;
+public final class IconGateProbe {
+    static final int VISIBLE = 0;
+    static final class R {
+        static final class string {
+            static final int hg_profile_registration = 1, hg_profile_registration_manual_calendar = 2;
+        }
+    }
+    static String getString(int resource) { return resource == 2 ? "external disclosure" : "local date"; }
+    static int dp(int value) { return value; }
+    static final class TextUtils {
+        static boolean equals(CharSequence a, CharSequence b) { return java.util.Objects.equals(a, b); }
+    }
+    static final class TextDetailCell { static final int TRAILING_ACTION_SIZE_DP = 48; }
+    static final class Rect {
+        int w, h;
+        int width() { return w; }
+        int height() { return h; }
+    }
+    static final class Icon {
+        int width = 48, height = 48, visibleWidth = 48, visibleHeight = 48, visibility = VISIBLE;
+        boolean enabled = true, shown = true, hasVisibleRect = true;
+        CharSequence description = "local date";
+        void setContentDescription(CharSequence text) { description = text; }
+        CharSequence getContentDescription() { return description; }
+        boolean isEnabled() { return enabled; }
+        boolean isShown() { return shown; }
+        int getVisibility() { return visibility; }
+        int getWidth() { return width; }
+        int getHeight() { return height; }
+        boolean getLocalVisibleRect(Rect out) {
+            out.w = visibleWidth; out.h = visibleHeight; return hasVisibleRect;
+        }
+    }
+    long boundId = 1; // synthetic sentinel only
+    boolean lookupRunning, externalActionAdvertised, eligible, attached = true;
+    final BooleanSupplier externalAvailable = () -> eligible;
+    final Icon calendar = new Icon();
+    boolean isBoundTo(long id) { return attached && id > 0 && id == boundId; }
+    static void check(boolean yes) { if (!yes) throw new AssertionError(); }
+""" + methods + r"""
+    public static void main(String[] args) {
+        IconGateProbe p = new IconGateProbe();
+        p.refreshRegistrationAction();
+        check(!p.isExternalActionAdvertised());
+        // Known to unknown: first old-labelled tap must remain local.
+        p.eligible = true;
+        check(!p.isExternalActionAdvertised());
+        p.refreshRegistrationAction();
+        check(p.isExternalActionAdvertised());
+        p.calendar.enabled = false; check(!p.isExternalActionAdvertised()); p.calendar.enabled = true;
+        p.calendar.shown = false; check(!p.isExternalActionAdvertised()); p.calendar.shown = true;
+        p.calendar.visibility = 8; check(!p.isExternalActionAdvertised()); p.calendar.visibility = VISIBLE;
+        p.calendar.visibleWidth = 47; check(!p.isExternalActionAdvertised()); p.calendar.visibleWidth = 48;
+        p.calendar.visibleHeight = 47; check(!p.isExternalActionAdvertised()); p.calendar.visibleHeight = 48;
+        p.calendar.height = 47; check(!p.isExternalActionAdvertised()); p.calendar.height = 48;
+        p.calendar.hasVisibleRect = false; check(!p.isExternalActionAdvertised()); p.calendar.hasVisibleRect = true;
+        p.attached = false; check(!p.isExternalActionAdvertised()); p.attached = true;
+        p.lookupRunning = true; check(!p.isExternalActionAdvertised()); p.lookupRunning = false;
+        p.calendar.description = "local date"; check(!p.isExternalActionAdvertised());
+        p.refreshRegistrationAction(); check(p.isExternalActionAdvertised());
+        p.eligible = false; check(!p.isExternalActionAdvertised());
+        p.refreshRegistrationAction();
+        check(!p.externalActionAdvertised && p.calendar.description.equals("local date"));
+        System.out.println("PASS actual icon gate: stale state, description, attachment, enabled, in-flight, clipping");
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            probe = out / "IconGateProbe.java"
+            probe.write_text(harness, encoding="utf-8")
+            subprocess.run(["javac", "-encoding", "UTF-8", "-d", str(out), str(probe)], check=True)
+            subprocess.run(["java", "-cp", str(out), "IconGateProbe"], check=True)
 
     def test_native_authorization_and_scope(self):
         profile = (JAVA / "ui/ProfileActivity.java").read_text()
@@ -171,18 +254,25 @@ class ManualRegistrationTest(unittest.TestCase):
         self.assertIn("refreshRegistrationAction()", bind)
         self.assertNotIn("onUnavailable.accept", bind)
         self.assertNotIn("dispatchCalendarTap", bind)
-        self.assertIn("externalNotice.setText(getString(R.string.hg_profile_registration_manual_notice))", cell)
-        self.assertIn("externalNotice.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES)", cell)
-        self.assertIn("R.string.hg_profile_registration_manual_calendar", cell)
-        self.assertIn("externalNotice.getLocalVisibleRect(visible)", cell)
-        self.assertIn("visible.height() == externalNotice.getHeight()", cell)
-        self.assertIn("layout.getLineEnd(layout.getLineCount() - 1) != externalNotice.getText().length()", cell)
-        self.assertIn("layout.getEllipsisCount(line) != 0", cell)
-        self.assertIn("layout.getLineRight(line) > layout.getWidth() + 1f", cell)
-        self.assertIn("layout.getHeight() > externalNotice.getHeight()", cell)
-        self.assertIn("externalNotice.getWidth() < dp(48)", cell)
-        self.assertIn("actionGroup.addView(externalNotice, notice)", cell)
-        self.assertNotIn("copy.addView(externalNotice", cell)
+        self.assertIn("externalActionAdvertised = external", bind)
+        self.assertIn("R.string.hg_profile_registration_manual_calendar", bind)
+        self.assertIn("calendar.setContentDescription(getString(external ?", bind)
+        self.assertNotIn("externalNotice", cell)
+        self.assertNotIn("actionGroup", cell)
+        self.assertNotIn("manual_notice", cell)
+        gate = cell.split("public boolean isExternalActionAdvertised()", 1)[1].split(
+            "public void setRegistrationLookupRunning", 1)[0]
+        self.assertIn("!externalActionAdvertised", gate)
+        self.assertIn("!externalAvailable.getAsBoolean()", gate)
+        self.assertIn("!calendar.isEnabled()", gate)
+        self.assertIn("!calendar.isShown()", gate)
+        self.assertIn("!isBoundTo(boundId)", gate)
+        self.assertIn("calendar.getContentDescription()", gate)
+        self.assertIn("calendar.getLocalVisibleRect(visible)", gate)
+        self.assertIn("visible.width() == calendar.getWidth()", gate)
+        self.assertIn("visible.height() == calendar.getHeight()", gate)
+        self.assertIn("calendar.getWidth() == size", gate)
+        self.assertIn("calendar.getHeight() == size", gate)
         self.assertIn("calendar.setEnabled(!running)", cell)
         self.assertIn("onDetach.accept(this)", cell)
         self.assertNotIn("sendRequest(", cell)
@@ -211,18 +301,14 @@ class ManualRegistrationTest(unittest.TestCase):
         for bucket in ("values", "values-ru"):
             path = ROOT / "TMessagesProj/src/main/res" / bucket / "hundredgram_profile.xml"
             strings = {n.attrib["name"]: n.text for n in ET.parse(path).getroot()}
-            for suffix in ("manual_notice", "manual_calendar", "manual_loading", "manual_unavailable", "manual_source"):
+            for suffix in ("manual_calendar", "manual_loading", "manual_unavailable", "manual_source"):
                 self.assertTrue(strings["hg_profile_registration_" + suffix])
-            for role in ("manual_notice", "manual_calendar"):
-                disclosure = strings["hg_profile_registration_" + role]
-                self.assertIn("@ayugrambot", disclosure)
-                self.assertIn("ID", disclosure)
-                self.assertIn("account" if bucket == "values" else "аккаунт", disclosure)
-            self.assertIn("ID → @ayugrambot", strings["hg_profile_registration_manual_notice"])
-            self.assertIn("from your account" if bucket == "values" else "от вашего аккаунта",
-                          strings["hg_profile_registration_manual_notice"])
-            self.assertIn("third-party" if bucket == "values" else "сторонн",
-                          strings["hg_profile_registration_manual_calendar"])
+            disclosure = strings["hg_profile_registration_manual_calendar"]
+            self.assertIn("@ayugrambot", disclosure)
+            self.assertIn("ID", disclosure)
+            self.assertIn("account" if bucket == "values" else "аккаунт", disclosure)
+            self.assertIn("third-party" if bucket == "values" else "сторонн", disclosure)
+            self.assertNotIn("hg_profile_registration_manual_notice", strings)
             self.assertNotIn("hg_profile_registration_manual_confirm", strings)
             self.assertIn("@ayugrambot", strings["hg_profile_registration_manual_source"])
 
