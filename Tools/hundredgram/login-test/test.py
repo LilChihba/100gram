@@ -28,8 +28,8 @@ for state,i in [('Connecting',1),('WaitingForNetwork',2),('Connected',3),('Conne
     assert re.search(r'ConnectionState'+state+r'\s*=\s*'+str(i)+r'\s*;',cm)
 for locale in ['values','values-ru']:
     resources={s.get('name'):s.text for s in ET.parse(src/'res'/locale/'hundredgram_login_diagnostic.xml').getroot()}
-    assert resources['hg_login_send_code_title'] and resources['hg_login_no_error_code']
-    assert all(x in resources['hg_login_send_code_message'] for x in ['auth.sendCode','%1$s','%2$s','%3$s'])
+    assert resources['hundred_login_send_code_title'] and resources['hundred_login_no_error_code']
+    assert all(x in resources['hundred_login_send_code_message'] for x in ['auth.sendCode','%1$s','%2$s','%3$s'])
 
 cases=r"""
 package org.telegram.messenger.hundredgram;

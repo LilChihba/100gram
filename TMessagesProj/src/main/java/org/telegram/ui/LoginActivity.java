@@ -3329,12 +3329,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (activity == null || activity.isFinishing()) {
                 return;
             }
-            String number = code == null ? activity.getString(R.string.hg_login_no_error_code) : Integer.toString(code);
+            String number = code == null ? activity.getString(R.string.hundred_login_no_error_code) : Integer.toString(code);
             String connection = LoginCodeDiagnostic.connection(ConnectionsManager.getInstance(currentAccount).getConnectionState()).name();
             // The input to this dialog is a fixed enum, optional numeric status and fixed connection state.
             // Never include phone numbers, request parameters, raw RPC error messages or verification data.
-            needShowAlert(activity.getString(R.string.hg_login_send_code_title),
-                    activity.getString(R.string.hg_login_send_code_message, kind.name(), number, connection));
+            needShowAlert(activity.getString(R.string.hundred_login_send_code_title),
+                    activity.getString(R.string.hundred_login_send_code_message, kind.name(), number, connection));
         }
 
         private boolean numberFilled;
