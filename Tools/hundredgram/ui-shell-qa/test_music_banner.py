@@ -32,3 +32,17 @@ class MusicBannerTest(unittest.TestCase):
         # Native playback is entered only on a user row action, not from binding.
         self.assertEqual(P.count("openProfileMusic();"), 1)
         self.assertIn("if (position == musicBannerRow) {\n                openProfileMusic();", P)
+
+    def test_identity_reads_only_disclosed_information(self):
+        self.assertIn('getMessagesController().getPeerSettings(userId)', P)
+        self.assertIn('settings.registration_month', P)
+        self.assertIn('UserInfoCell.displayDate(month)', P)
+        self.assertIn('R.string.hg_profile_registration_unknown', P)
+        self.assertIn('AndroidUtilities.addToClipboard(Long.toString(userId))', P)
+        self.assertRegex(P, r'usernameRow = rowCount\+\+;\s*\}\s*identityRow = rowCount\+\+;')
+        cell = (UI / 'Cells/ProfileIdentityCell.java').read_text()
+        self.assertIn('calendar.setOnClickListener', cell)
+        self.assertIn('copy.setOnClickListener', cell)
+        src = P.split('private void showRegistrationMonth()', 1)[1].split('private void openProfileMusic()', 1)[0]
+        self.assertNotIn('.dc_id', src)
+        self.assertNotIn('sendRequest(', src)

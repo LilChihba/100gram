@@ -272,6 +272,8 @@ import org.telegram.ui.Gifts.GiftRecipientSheet;
 import org.telegram.ui.Components.ProfileGalleryView;
 import org.telegram.ui.Components.ProfileGooeyView;
 import org.telegram.ui.Cells.ProfileMusicBannerCell;
+import org.telegram.ui.Cells.ProfileIdentityCell;
+import org.telegram.ui.Cells.UserInfoCell;
 import org.telegram.ui.Components.ProfileBalanceView;
 import org.telegram.ui.Wallet.ProfileWalletCardDialog;
 import org.telegram.ui.Components.RLottieDrawable;
@@ -739,6 +741,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int blockedUsersRow;
     private int membersSectionRow;
     private int musicBannerRow = -1;
+    private int identityRow = -1;
     private boolean hasBalance;
 
     private int sharedMediaRow;
@@ -11567,6 +11570,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         channelBalanceRow = -1;
         balanceDividerRow = -1;
         musicBannerRow = -1;
+        identityRow = -1;
         hasBalance = userId != 0 && userInfo != null && userInfo.wallet_card != null
                 && (imageUpdater == null || myProfile);
 
@@ -11630,6 +11634,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 numberSectionRow = rowCount++;
                 numberRow = rowCount++;
                 setUsernameRow = rowCount++;
+                identityRow = rowCount++;
                 bioRow = rowCount++;
 
                 settingsSectionRow = rowCount++;
@@ -11726,6 +11731,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (user != null && username != null) {
                     usernameRow = rowCount++;
                 }
+                identityRow = rowCount++;
                 if (userInfo != null) {
                     if (userInfo.birthday != null) {
                         birthdayRow = rowCount++;
@@ -12236,6 +12242,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 ((ActionBarMenuItem) callToActionItem.getTag()).setAlpha(1f);
             }
         }
+    }
+
+    private void showRegistrationMonth() {
+        if (getParentActivity() == null || userId <= 0) return;
+        // Only use what Telegram already disclosed for this peer. A photo's storage DC is not an account DC.
+        TLRPC.PeerSettings settings = getMessagesController().getPeerSettings(userId);
+        if (settings == null && userInfo != null && userInfo.id == userId) settings = userInfo.settings;
+        String month = settings == null ? null : settings.registration_month;
+        boolean known = month != null && month.matches("(?:0?[1-9]|1[0-2])\\.[0-9]{4}");
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(getString(known ? R.string.hg_profile_registration : R.string.hg_profile_registration_unknown));
+        builder.setMessage(known ? UserInfoCell.displayDate(month) : getString(R.string.hg_profile_registration_unavailable));
+        builder.setPositiveButton(getString(R.string.OK), null);
+        showDialog(builder.create());
     }
 
     // The row replaces the old music pill; playback remains the native, user-initiated action.
@@ -13971,8 +13991,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 VIEW_TYPE_TEXT_DETAIL_MULTILINE_2 = 30,
                 VIEW_TYPE_EMPTY2 = 31,
                 VIEW_TYPE_TEXT2 = 32,
-                VIEW_TYPE_LINKED_COMMUNITY = 33
-                        ;
+                VIEW_TYPE_LINKED_COMMUNITY = 33,
+                VIEW_TYPE_IDENTITY = 34;
 
         private Context mContext;
 
@@ -13984,6 +14004,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             View view;
             switch (viewType) {
+                case VIEW_TYPE_IDENTITY:
+                    view = new ProfileIdentityCell(mContext, resourcesProvider, () -> {
+                        if (userId > 0 && AndroidUtilities.addToClipboard(Long.toString(userId))) {
+                            BulletinFactory.of(ProfileActivity.this).createCopyBulletin(getString(R.string.hg_profile_id_copied)).show();
+                        }
+                    }, ProfileActivity.this::showRegistrationMonth);
+                    break;
                 case VIEW_TYPE_MUSIC:
                     view = new ProfileMusicBannerCell(mContext, currentAccount, resourcesProvider);
                     break;
@@ -15059,6 +15086,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     break;
                 case VIEW_TYPE_BOT_APP:
                     break;
+                case VIEW_TYPE_IDENTITY:
+                    ((ProfileIdentityCell) holder.itemView).bind(userId);
+                    break;
                 case VIEW_TYPE_MUSIC:
                     ((ProfileMusicBannerCell) holder.itemView).bind(userInfo != null ? userInfo.saved_music : null);
                     break;
@@ -15190,7 +15220,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             int type = holder.getItemViewType();
-            return type != VIEW_TYPE_HEADER && type != VIEW_TYPE_DIVIDER && type != VIEW_TYPE_SHADOW &&
+            return type != VIEW_TYPE_IDENTITY && type != VIEW_TYPE_HEADER && type != VIEW_TYPE_DIVIDER && type != VIEW_TYPE_SHADOW &&
                     type != VIEW_TYPE_EMPTY && type != VIEW_TYPE_EMPTY2 && type != VIEW_TYPE_HEADER_EMPTY && type != VIEW_TYPE_BOTTOM_PADDING && type != VIEW_TYPE_SHARED_MEDIA &&
                     type != 9 && type != 10 && type != VIEW_TYPE_BOT_APP && type != VIEW_TYPE_TEXT2; // These are legacy ones, left for compatibility
         }
@@ -15202,6 +15232,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public int getItemViewType(int position) {
+            if (position == identityRow) return VIEW_TYPE_IDENTITY;
             if (position == musicBannerRow) return VIEW_TYPE_MUSIC;
             if (position == infoHeaderRow || position == membersHeaderRow || position == settingsSectionRow2 ||
                     position == numberSectionRow || position == helpHeaderRow || position == debugHeaderRow || position == botPermissionsHeader) {
@@ -16529,6 +16560,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             sparseIntArray.clear();
             int pointer = 0;
             put(++pointer, musicBannerRow, sparseIntArray);
+            put(++pointer, identityRow, sparseIntArray);
             put(++pointer, setAvatarRow, sparseIntArray);
             put(++pointer, setAvatarSectionRow, sparseIntArray);
             put(++pointer, numberSectionRow, sparseIntArray);

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hg_profile_telegram_id">Telegram ID</string>
+    <string name="hg_profile_copy_id">Copy Telegram ID</string>
+    <string name="hg_profile_id_copied">Telegram ID copied</string>
+    <string name="hg_profile_registration">Registration date</string>
+    <string name="hg_profile_registration_unknown">Registration date unavailable</string>
+    <string name="hg_profile_registration_unavailable">Telegram has not shared a registration month for this profile.</string>
+</resources>
