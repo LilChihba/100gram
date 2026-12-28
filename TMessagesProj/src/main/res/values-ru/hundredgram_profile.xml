@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hg_profile_telegram_id">Telegram ID</string>
+    <string name="hg_profile_copy_id">Скопировать Telegram ID</string>
+    <string name="hg_profile_id_copied">Telegram ID скопирован</string>
+    <string name="hg_profile_registration">Дата регистрации</string>
+    <string name="hg_profile_registration_unknown">Дата регистрации недоступна</string>
+    <string name="hg_profile_registration_unavailable">Telegram не предоставил месяц регистрации для этого профиля.</string>
+</resources>

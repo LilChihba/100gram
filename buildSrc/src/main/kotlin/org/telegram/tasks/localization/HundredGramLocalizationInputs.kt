@@ -9,6 +9,7 @@ object HundredGramLocalizationInputs {
         "hundredgram_drafts.xml",
         "hundredgram_hub.xml",
         "hundredgram_login_diagnostic.xml",
+        "hundredgram_profile.xml",
         "plugin_ui.xml",
         "ui_navigation.xml"
     )
