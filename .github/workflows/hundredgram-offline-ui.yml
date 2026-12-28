@@ -92,6 +92,10 @@ jobs:
             ${{ runner.temp }}/hg-ui/onboarding.png
             ${{ runner.temp }}/hg-ui/phone.png
             ${{ runner.temp }}/hg-ui/tabs.png
+            ${{ runner.temp }}/hg-ui/contacts.png
+            ${{ runner.temp }}/hg-ui/contacts-dark.png
+            ${{ runner.temp }}/hg-ui/contacts-light.png
+            ${{ runner.temp }}/hg-ui/contacts-custom.png
             ${{ runner.temp }}/hg-ui/hub.png
             ${{ runner.temp }}/hg-ui/appearance.png
             ${{ runner.temp }}/hg-ui/plugins.png
@@ -116,6 +120,9 @@ jobs:
             ${{ runner.temp }}/hg-ui/profile-music.png
             ${{ runner.temp }}/hg-ui/profile-date.png
             ${{ runner.temp }}/hg-ui/profile-date-unavailable.png
+            ${{ runner.temp }}/hg-ui/profile-estimated.png
+            ${{ runner.temp }}/hg-ui/profile-date-estimated.png
+            ${{ runner.temp }}/hg-ui/diagnostic-profile-estimate.png
             ${{ runner.temp }}/hg-ui/diagnostic-entry.png
             ${{ runner.temp }}/hg-ui/diagnostic-manager.png
             ${{ runner.temp }}/hg-ui/diagnostic-navigation.png
