@@ -93,7 +93,7 @@ class RelaunchTest(unittest.TestCase):
 class IndependentStagesTest(unittest.TestCase):
     def lab(self):
         lab = smoke.Lab(argparse.Namespace(serial="emulator-5560"))
-        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata","profile_estimate"):
+        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata","profile_estimate","peer_profile"):
             setattr(lab,method,Mock())
         return lab
 
@@ -102,7 +102,7 @@ class IndependentStagesTest(unittest.TestCase):
         lab.plugins.side_effect = RuntimeError("no import affordance")
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError,"Failed isolated UI scenarios: manager"):
             lab.run_tests()
-        self.assertEqual(lab.fresh.call_count,11)
+        self.assertEqual(lab.fresh.call_count,12)
         lab.arabic.assert_called_once()
         lab.profile_metadata.assert_called_once()
         lab.capture.assert_called_once_with("diagnostic-manager")
@@ -193,6 +193,8 @@ class MetadataFixtureTest(unittest.TestCase):
         def shell(*args):
             if args[:2]==("stat","-c"):
                 return lab.uid
+            if args[:4]==("pm","list","packages","-U"):
+                return "package:"+smoke.PKG+" uid:"+lab.uid
             if args[:2]==("test","-f") or args[:2]==("test","-d"):
                 return "no"
             return ""
@@ -214,6 +216,71 @@ class MetadataFixtureTest(unittest.TestCase):
         lab.seed_local_view.assert_called_once_with(full=True,user_id=smoke.FIXTURE_ID)
         self.assertIn(unittest.mock.call("iptables","-C","OUTPUT","-m","owner","--uid-owner",lab.uid,"-j","REJECT"),lab.shell.call_args_list)
         self.assertIn(unittest.mock.call("ip6tables","-C","OUTPUT","-m","owner","--uid-owner",lab.uid,"-j","REJECT"),lab.shell.call_args_list)
+
+
+    def test_synthetic_peer_metadata_has_no_auth_or_phone_and_native_color(self):
+        import struct
+        peer=smoke.tl_peer_fixture()
+        self.assertEqual(struct.unpack_from("<IIIq",peer),(smoke.constructor("TL_user"),
+                         (1<<1)|(1<<3)|(1<<11)|(1<<12),1<<9,smoke.PEER_FIXTURE_ID))
+        self.assertIn(smoke.tl_bytes(smoke.PEER_FIXTURE_USERNAME),peer)
+        self.assertTrue(peer.endswith(struct.pack("<III",smoke.constructor("TL_peerColor"),1,smoke.PEER_COLOR_ID)))
+        full=smoke.tl_peer_full_fixture()
+        self.assertEqual(struct.unpack_from("<IIIqII",full),(smoke.constructor("TL_userFull"),0,0,
+                         smoke.PEER_FIXTURE_ID,smoke.constructor("TL_peerSettings"),1<<15))
+        self.assertIn(smoke.tl_bytes("03.2017"),full)
+        self.assertRegex(smoke.peer_colors_fixture(),r"^#42\{-?\d+,-?\d+\}$")
+
+    def test_peer_cache_seed_writes_only_three_generated_records(self):
+        import sqlite3
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.patch_fixture_db=Mock()
+        lab.fixture_settings=Mock()
+        lab.seed_local_view=Mock()
+        def patch(write_rows):
+            with sqlite3.connect(":memory:") as db:
+                db.execute("CREATE TABLE users(uid INTEGER PRIMARY KEY,name TEXT,status INTEGER,data BLOB)")
+                db.execute("CREATE TABLE contacts(uid INTEGER PRIMARY KEY,mutual INTEGER)")
+                db.execute("CREATE TABLE user_settings(uid INTEGER PRIMARY KEY,info BLOB,pinned INTEGER)")
+                write_rows(db)
+                self.assertEqual(db.execute("SELECT uid,data FROM users").fetchall(),
+                                 [(smoke.PEER_FIXTURE_ID,smoke.tl_peer_fixture())])
+                self.assertEqual(db.execute("SELECT uid,mutual FROM contacts").fetchall(),
+                                 [(smoke.PEER_FIXTURE_ID,1)])
+                self.assertEqual(db.execute("SELECT uid,info FROM user_settings").fetchall(),
+                                 [(smoke.PEER_FIXTURE_ID,smoke.tl_peer_full_fixture())])
+        lab.patch_fixture_db.side_effect=patch
+        lab.seed_peer_profile()
+        lab.fixture_settings.assert_called_once_with(peer=True)
+        lab.seed_local_view.assert_called_once_with()
+
+
+class CalendarOverlayTest(unittest.TestCase):
+    @patch("smoke.time.sleep")
+    def test_requires_visible_anchored_message_and_underlying_calendar(self, delay):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.viewport=(0,0,1080,1920)
+        lab.shell=Mock()
+        lab.capture=Mock()
+        lab.screen=Mock(return_value=ET.fromstring("<hierarchy/>"))
+        lab.nodes=Mock(side_effect=[[],[([900,800,1020,920],{})],[],[],[([900,800,1020,920],{})]])
+        lab.wait=Mock(return_value=([450,925,1000,1050],{}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
+        self.assertEqual(lab.shell.call_args_list,[unittest.mock.call("input","tap","960","860"),
+                                                  unittest.mock.call("input","tap","725","987")])
+        lab.wait.assert_called_once_with("Official date",seconds=6)
+        lab.capture.assert_called_once_with("profile-date")
+
+    @patch("smoke.time.sleep")
+    def test_does_not_accept_missing_visible_message(self, delay):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.shell=Mock()
+        lab.capture=Mock()
+        lab.nodes=Mock(return_value=[])
+        lab.wait=Mock(side_effect=RuntimeError("missing visible tooltip"))
+        with self.assertRaisesRegex(RuntimeError,"missing visible tooltip"):
+            lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
 
 
 if __name__ == "__main__":
