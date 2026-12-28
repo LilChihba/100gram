@@ -127,6 +127,8 @@ jobs:
             ${{ runner.temp }}/hg-ui/profile-date-estimated.png
             ${{ runner.temp }}/hg-ui/peer-profile-dark.png
             ${{ runner.temp }}/hg-ui/peer-profile-date.png
+            ${{ runner.temp }}/hg-ui/peer-profile-rtl.png
+            ${{ runner.temp }}/hg-ui/diagnostic-peer-profile-rtl.png
             ${{ runner.temp }}/hg-ui/diagnostic-peer-profile.png
             ${{ runner.temp }}/hg-ui/diagnostic-profile-estimate.png
             ${{ runner.temp }}/hg-ui/diagnostic-entry.png

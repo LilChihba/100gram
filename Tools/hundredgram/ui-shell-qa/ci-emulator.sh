@@ -106,7 +106,7 @@ run_stage() {
 # A one-time recheck may reuse previously passed results only on exact unchanged
 # product sources, as validated by the workflow. All future builds run all stages.
 case "${HG_UI_SUITE:-all}" in
-  all) stages=(entry manager navigation light dark accent large-ru rtl-ar profile-empty profile-metadata profile-estimate peer-profile) ;;
+  all) stages=(entry manager navigation peer-profile profile-empty profile-estimate dark light accent large-ru rtl-ar peer-profile-rtl profile-metadata) ;;
   v3-recheck) stages=(profile-metadata dark navigation light accent large-ru) ;;
   *) echo "Invalid scenario selection"; exit 90 ;;
 esac

@@ -343,15 +343,26 @@ class Lab:
         # Wait for the app itself to create its real database, on this exclusively synthetic
         # AVD. Mutate only generated rows while it is stopped.
         # This does not read or copy any real account or connected-device database.
-        self.wait(self.TAB_NAMES[self.CHATS], bottom=True)
+        # A stock signed-out launch creates MessagesStorage from ApplicationLoader.
+        # Seed the generated local user only once, AFTER patching that fresh cache.
+        # Earlier neutral runs lost their synthetic local shell on a second launch.
+        self.wait(r"Start messaging|Начать общение" if getattr(self,"bootstrap_cache",False)
+                  else self.TAB_NAMES[self.CHATS], bottom=not getattr(self,"bootstrap_cache",False))
         check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
               "Refusing metadata fixture outside the prepared disposable AVD")
         check(self.shell("pm","list","packages","-U",PKG) == "package:"+PKG+" uid:"+self.uid,
               "Refusing metadata fixture: package UID changed")
         for table in ("iptables","ip6tables"):
             self.shell(table,"-C","OUTPUT","-m","owner","--uid-owner",self.uid,"-j","REJECT")
-        self.shell("am", "force-stop", PKG)
         path = "/data/user/0/" + PKG + "/files/cache4.db"
+        if getattr(self,"bootstrap_cache",False):
+            # Initialization is asynchronous; wait only for this known disposable app cache.
+            deadline=time.monotonic()+15
+            while self.shell("test","-s",path,"&&","echo","ready","||","echo","pending")!="ready":
+                check(time.monotonic()<deadline,"Signed-out bootstrap did not create its native cache")
+                time.sleep(.5)
+            time.sleep(1)
+        self.shell("am", "force-stop", PKG)
         uid = self.shell("stat", "-c", "%u", path)
         check(uid == self.uid, "Synthetic cache database owner differs from lab package")
         with tempfile.TemporaryDirectory() as tmp:
@@ -400,10 +411,8 @@ class Lab:
             if external_exists:
                 self.shell("cp","/data/local/tmp/hg-qa-cover.png",external+basename)
         self.shell("rm","-f","/data/local/tmp/hg-qa-cover.png")
-        # The first synthetic process may rewrite its no-auth UserConfig before
-        # force-stop. Run 52333017458 showed onboarding after the second launch.
-        # Re-seed the very same local owner metadata, preserving the injected cache
-        # and checking app UID/egress again; never copy a session or auth key.
+        # First and only synthetic signed-in-style launch for the new bootstrap route.
+        # No auth/session bytes; preserve the injected cache and recheck UID and egress.
         self.seed_local_view(full=True,user_id=FIXTURE_ID)
 
     def seed_peer_profile(self):
@@ -416,7 +425,7 @@ class Lab:
             db.execute("INSERT OR REPLACE INTO user_settings(uid,info,pinned) VALUES(?,?,0)",
                        (PEER_FIXTURE_ID,tl_peer_full_fixture()))
         self.patch_fixture_db(write_rows)
-        self.fixture_settings(peer=True)
+        self.fixture_settings(language=getattr(self,"fixture_language","en"),peer=True)
         self.seed_local_view()
 
     def fixture_settings(self, language="en", custom=False, peer=False):
@@ -527,6 +536,47 @@ class Lab:
         else:
             raise RuntimeError("Back did not restore root Chats after embedded search")
 
+    @staticmethod
+    def tab_color_counts(raw, rect, scale, *, selected, avatar=False):
+        w,h,fmt=struct.unpack_from("<III",raw)
+        off=len(raw)-4*w*h
+        check(fmt in (1,2) and off in (12,16) and scale>0,"Unsupported tab color framebuffer")
+        x0,y0,x1,y1=rect
+        center=(x0+x1)/2
+        # GlassTabView actual icon 24dp at top 4dp, native label starts 28.33dp.
+        target=(136,191,255) if selected else (255,255,255)
+        tolerance=18 if selected else 12
+        def count(box):
+            a,b,c,d=box
+            n=0
+            for y in range(max(0,int(b)),min(h,int(d))):
+                for x in range(max(0,int(a)),min(w,int(c))):
+                    k=off+4*(y*w+x)
+                    if max(abs(raw[k+i]-target[i]) for i in range(3))<=tolerance: n+=1
+            return n
+        icon=None if avatar else count((center-13*scale,y0+3*scale,center+13*scale,min(y1,y0+28*scale)))
+        label=count((x0+2*scale,y0+28*scale,x1-2*scale,y1-1*scale))
+        return icon,label
+
+    def verify_stock_tab_colors(self, selected):
+        tree=self.screen()
+        raw=self.run("exec-out","screencap")
+        density=re.findall(r"density:\s*(\d+)",self.shell("wm","density"),re.I)
+        scale=int(density[-1])/160 if density else 1
+        minimum=max(5,int(3*scale*scale))
+        for index,pattern in enumerate(self.TAB_NAMES):
+            candidates=[(b,n) for b,n in self.nodes(pattern,tree)
+                        if n.get("clickable")=="true" and b[1]>self.viewport[3]*.6]
+            check(candidates,"Missing actionable native tab for color sample")
+            rect,node=max(candidates,key=lambda x:(x[0][3]-x[0][1])*(x[0][2]-x[0][0]))
+            active=index==selected
+            check(node.get("selected")==str(active).lower(),"Unexpected selection during tint test")
+            icon,label=self.tab_color_counts(raw,rect,scale,selected=active,avatar=index==self.PROFILE)
+            print("Tab %d %s target pixels: icon %s label %d"%(index,"selected" if active else "inactive",icon,label),flush=True)
+            check(label>=minimum and (icon is None or icon>=minimum),
+                  "Missing expected stock-dark tab icon/label color")
+        # Profile avatar pixels are deliberately excluded; only its label is compared.
+
     def verify_card_surface(self, label):
         rect,_=self.wait(label)
         blank=self.bounds_region(rect,(.62,.24,.82,.77))
@@ -534,7 +584,7 @@ class Lab:
         print("Nested card #232323 share %.3f" % share,flush=True)
         check(share>.35,"Nested stock graphite card is not near #232323")
 
-    def fresh(self, *, signed=False, language="en", dark=False, custom=False, large=False, rich=False, estimated=False):
+    def fresh(self, *, signed=False, language="en", dark=False, custom=False, large=False, rich=False, estimated=False, bootstrap=False):
         # Only the app installed by prepare(), on the very same isolated, disposable AVD.
         check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
               "Refusing scenario reset outside the freshly prepared emulator")
@@ -547,9 +597,12 @@ class Lab:
         self.shell("cmd","uimode","night","yes" if dark else "no")
         self.shell("settings","put","system","font_scale","1.5" if large else "1.0")
         if signed or language != "en" or custom:
-            self.fixture_settings(language,custom)
+            self.fixture_settings("en" if bootstrap else language,custom)
         self.fixture_id=ESTIMATE_FIXTURE_ID if estimated else FIXTURE_ID
-        if signed:
+        self.fixture_language=language
+        self.bootstrap_cache=bootstrap
+        check(not bootstrap or signed,"Metadata bootstrap requires a later synthetic local shell")
+        if signed and not bootstrap:
             self.seed_local_view(full=rich,user_id=self.fixture_id)
         else:
             self.start()
@@ -585,12 +638,14 @@ class Lab:
         vw,vh = self.viewport[2:]
         pill = self.sample((rect[0]/vw,rect[1]/vh,rect[2]/vw,rect[3]/vh))
         check(self.gray_ratio(pill,35,8)>.16, "Bottom pill did not retain the raised graphite surface")
+        self.verify_stock_tab_colors(self.CHATS)
         self.verify_root_search("search-dark",expect=True)
         self.visit_contacts()
         self.verify_graphite("contacts-dark")
         self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
         self.wait(r"UI Fixture(?:[, ].*)?")
         self.verify_profile_info_dark("profile-dark")
+        self.verify_stock_tab_colors(self.PROFILE)
         self.tap(self.TAB_NAMES[self.SETTINGS],bottom=True)
         self.wait_mod_entry()
         self.verify_graphite("settings-dark")
@@ -823,10 +878,12 @@ class Lab:
         self.plugin_flow()
 
     CALENDAR = r"Registration date|Дата регистрации"
-    MANUAL_REGISTRATION = r"Try an external estimate|Попробовать внешнюю оценку"
-    REGISTRATION_DISCLOSURE = (r"(?s).*(?:The numeric ID of the selected profile will be sent to a third-party bot\s*\(@ayugrambot\)\.\s*This request is associated with your Telegram account\."
-                               r"|Числовой ID выбранного профиля будет передан стороннему боту\s*\(@ayugrambot\)\.\s*Запрос связан с вашим аккаунтом Telegram\.).*")
-    REGISTRATION_CONFIRM = r"Send ID to bot|Передать ID боту"
+    # Exact unsupported-date disclosure pattern is set to the final UI copy;
+    # this target must NEVER be tapped by QA, even while network-blocked.
+    UNKNOWN_CALENDAR = (r"Registration date via the third-party bot @ayugrambot\.\s*Tap to send the selected profile ID\.\s*The request is associated with your Telegram account\."
+                        r"|Дата регистрации через стороннего бота @ayugrambot\.\s*Нажатие передаст числовой ID выбранного профиля\.\s*Запрос связан с вашим аккаунтом Telegram\.")
+    UNKNOWN_DISCLOSURE = (r"Calendar:\s*third-party bot @ayugrambot\.\s*Sends ID from your account\."
+                          r"|Календарь:\s*сторонний бот @ayugrambot\.\s*Передача ID от вашего аккаунта\.")
     REGISTRATION_LOADING = r"Requesting an external estimate…|Запрашиваем внешнюю оценку…"
     @property
     def COPY_ID(self):
@@ -910,11 +967,17 @@ class Lab:
         print("PASS distinct music gradient sample",top,bottom,flush=True)
         return rect
 
-    def check_calendar_tooltip(self, rect, expected, shot, *, manual=False):
+    def check_calendar_tooltip(self, rect, expected, shot):
         # Final profile tooltip is an in-tree, accessible anchored overlay, not
         # a non-focusable external PopupWindow. Do not accept an announcement
         # alone: the visible message itself must be rendered and accessible.
-        check(not self.nodes(expected),"Registration message visible before tapping")
+        before=self.screen()
+        check(not self.nodes(expected,before),"Registration message visible before tapping")
+        check(not self.nodes(self.UNKNOWN_CALENDAR,before),"Refusing unknown-date external action")
+        # Only the exact native local-date label is tappable by this QA path.
+        # Unknown-date calendars now initiate the optional external provider.
+        check(any(b==rect and n.get("clickable")=="true" for b,n in self.nodes(self.CALENDAR,before)),
+              "Refusing calendar tap unless the exact local-date action is visible")
         self.shell("input","tap",str((rect[0]+rect[2])//2),str((rect[1]+rect[3])//2))
         time.sleep(.35)
         self.capture(shot)
@@ -922,8 +985,7 @@ class Lab:
         tree=self.screen()
         check(self.nodes(self.CALENDAR,tree), "Calendar overlay obscured the whole profile accessibility tree")
         check(not self.nodes(r"OK|ОК",tree),"Registration date uses a modal OK dialog instead of a contextual tooltip")
-        check(bool(self.nodes(self.MANUAL_REGISTRATION,tree)) == manual,
-              "External estimate action must appear only for an unresolved registration date")
+        check(not self.nodes(self.REGISTRATION_LOADING,tree),"Known local date unexpectedly triggered external lookup")
         # The caret/card can be either above or below the icon and horizontally
         # clamped. Require an adjacent anchor, not a fullscreen message.
         w,h=self.viewport[2:]
@@ -941,25 +1003,19 @@ class Lab:
               "Tapping contextual registration text did not dismiss it back to this profile")
         print("PASS calendar reveals and dismisses in-tree contextual registration message",flush=True)
 
-    def verify_manual_registration_cancel(self, rect):
-        # Never confirm a third-party query. Recheck the disposable, blocked app UID
-        # before exercising even the pre-request disclosure. No real user/bot traffic.
-        check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
-              "Refusing estimate disclosure test outside the isolated AVD")
-        check(self.shell("pm","list","packages","-U",PKG) == "package:"+PKG+" uid:"+self.uid,
-              "Refusing estimate disclosure test for a changed package UID")
-        for table in ("iptables","ip6tables"):
-            self.shell(table,"-C","OUTPUT","-m","owner","--uid-owner",self.uid,"-j","REJECT")
-        check(not self.nodes(self.MANUAL_REGISTRATION), "External action visible before calendar tap")
-        self.shell("input","tap",str((rect[0]+rect[2])//2),str((rect[1]+rect[3])//2))
-        self.tap(self.MANUAL_REGISTRATION)
-        self.wait(self.REGISTRATION_DISCLOSURE)
-        self.wait(self.REGISTRATION_CONFIRM,enabled=True)  # Verify button presence, NEVER click it.
-        self.tap(r"Cancel|Отмена")
-        self.wait(self.CALENDAR,enabled=True)
-        check(not self.nodes(self.REGISTRATION_DISCLOSURE) and not self.nodes(self.REGISTRATION_LOADING),
-              "Cancel must close disclosure without starting an external estimate")
-        print("PASS external estimate requires explicit disclosed opt-in; cancelled without sending",flush=True)
+    def verify_unknown_registration_disclosure(self):
+        # The unknown-date calendar is a real external request action. Inspect
+        # only; NEVER tap it or attempt a bot query. Native host transport mocks
+        # exercise request/cancel/deduplication behavior separately.
+        _,node=self.wait(self.UNKNOWN_CALENDAR,enabled=True)
+        check(node.get("clickable")=="true","Unavailable date action is not accessible")
+        _,visible=self.wait(self.UNKNOWN_DISCLOSURE)
+        check(re.fullmatch(self.UNKNOWN_DISCLOSURE,visible.get("text","").strip(),re.I),
+              "Unknown date disclosure not exposed as visible text")
+        check(not self.nodes(self.CALENDAR),"Unknown date is mislabeled as a purely local calendar")
+        check(not self.nodes(self.REGISTRATION_LOADING),"Opening profile started an external estimate")
+        self.capture("profile-date-unavailable")
+        print("PASS unknown date external lookup disclosure, inspected without tapping",flush=True)
 
     def profile(self, metadata=False, estimated=False):
         self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
@@ -968,18 +1024,18 @@ class Lab:
         rect,node = self.wait(self.COPY_ID,enabled=True)
         check(node.get("clickable")=="true", "Numeric Telegram ID has no accessible copy action")
         check(user_rect[1]<rect[1],"Telegram ID row is not below the username")
-        calendar_rect,calendar_node=self.wait(self.CALENDAR,enabled=True)
+        unknown=not metadata and not estimated
+        calendar_rect,calendar_node=self.wait(self.UNKNOWN_CALENDAR if unknown else self.CALENDAR,enabled=True)
         check(calendar_node.get("clickable")=="true","Calendar is not an independent accessible action")
-        check(calendar_rect[0]>=rect[2]-8 and abs((calendar_rect[1]+calendar_rect[3])-(rect[1]+rect[3]))<max(1,rect[3]-rect[1]),
+        check(calendar_rect[0]>=rect[2]-8 and (unknown or
+              abs((calendar_rect[1]+calendar_rect[3])-(rect[1]+rect[3]))<max(1,rect[3]-rect[1])),
               "Registration calendar is not independently aligned to the right of ID")
         # A registration date must never be shown in a separate row before the tap.
         registration_text=r"(?s).*(?:You created your account:\s*April 2022|Вы создали свой аккаунт:\s*апрел[^0-9]*2022).*"
-        unknown_text=(r"(?s).*(?:Registration date unavailable\.\s*Telegram has not shared it, and there is no reliable ID estimate"
-                      r"|Дата регистрации недоступна\.\s*Telegram не предоставил её, а надёжной оценки по ID нет).*")
         estimate_text=(r"(?s).*(?:You created your account approximately\s+December 2013.*Estimated from public Telegram ID ranges.*several months"
                        r"|Вы создали свой аккаунт примерно[^0-9]*декабр[^0-9]*2013.*Оценка по открытым диапазонам Telegram ID.*несколько месяцев).*")
-        check(not self.nodes(registration_text) and not self.nodes(unknown_text) and not self.nodes(estimate_text),
-              "Calendar date or unavailable message is already visible without tapping")
+        check(not self.nodes(registration_text) and not self.nodes(estimate_text),
+              "Calendar date is already visible without tapping")
         if metadata:
             # One accessible metadata banner, not a second playback action or fake album.
             music = r"(?s).*"+re.escape(FIXTURE_TITLE)+r".*"+re.escape(FIXTURE_ARTIST)+r".*"
@@ -996,17 +1052,15 @@ class Lab:
             check(not self.nodes(r"(?s).*(?:Profile music|Synthetic metadata title|Музыка в профиле).*"),
                   "Empty profile has phantom saved music metadata")
             self.capture("profile-estimated" if estimated else "profile-empty")
-        # Test the ID action on the empty fixture before the non-modal date tooltip.
-        if not metadata:
+        if unknown:
+            self.verify_unknown_registration_disclosure()
+            return   # No calendar click or external request for unsupported synthetic IDs.
+        # Supported local estimate: real anchored date popup, still entirely offline.
+        if estimated:
             self.tap(self.COPY_ID)
             calendar_rect,_=self.wait(self.CALENDAR,enabled=True)
-        expected=registration_text if metadata else estimate_text if estimated else unknown_text
-        shot="profile-date" if metadata else "profile-date-estimated" if estimated else "profile-date-unavailable"
-        manual=not metadata and not estimated
-        self.check_calendar_tooltip(calendar_rect,expected,shot,manual=manual)
-        if manual:
-            calendar_rect,_=self.wait(self.CALENDAR,enabled=True)
-            self.verify_manual_registration_cancel(calendar_rect)
+        self.check_calendar_tooltip(calendar_rect,registration_text if metadata else estimate_text,
+                                    "profile-date" if metadata else "profile-date-estimated")
 
     def profile_metadata(self):
         self.seed_full_profile()
@@ -1015,7 +1069,48 @@ class Lab:
     def profile_estimate(self):
         self.profile(estimated=True)
 
-    def peer_profile(self):
+    @staticmethod
+    def check_profile_action_alignment(qr,calendar,scale,viewport,rtl):
+        # Both independent native buttons have 48dp touch targets and the same logical
+        # end inset. Use whole accessible control bounds, not glyphs or text children.
+        for rect in (qr,calendar):
+            check(all(abs(size/scale-48)<=2 for size in (rect[2]-rect[0],rect[3]-rect[1])),
+                  "QR/calendar hit area is not 48x48dp")
+        check(abs((qr[0]+qr[2])-(calendar[0]+calendar[2]))<=4*scale,
+              "QR and calendar centers are not on the same vertical line")
+        edge=0 if rtl else 2
+        check(abs(qr[edge]-calendar[edge])<=2*scale,"QR/calendar trailing insets differ")
+        check(qr[3]<=calendar[1]+2*scale,"Independent QR/calendar hit areas overlap or are out of order")
+        w=viewport[2]
+        check((qr[0]+qr[2])/2 < w/2 if rtl else (qr[0]+qr[2])/2 > w/2,
+              "QR/calendar controls are not on the logical trailing edge")
+
+    def verify_peer_action_alignment(self, username_rect, calendar_rect, copy_rect, *,rtl=False):
+        tree=self.screen()
+        density=re.findall(r"density:\s*(\d+)",self.shell("wm","density"),re.I)
+        scale=int(density[-1])/160 if density else 1
+        # GetQRCode is a native ImageView description. For a locale without a
+        # bundled translation, fallback is English; otherwise select the sole
+        # described 48dp clickable image adjoining this synthetic username row.
+        matches=[]
+        uy=(username_rect[1]+username_rect[3])/2
+        for n in tree.iter("node"):
+            if n.get("class")!="android.widget.ImageView" or n.get("clickable")!="true" or n.get("enabled")!="true" or not n.get("content-desc"):
+                continue
+            b=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+            if len(b)==4 and abs((b[1]+b[3])/2-uy)<30*scale and all(abs(size/scale-48)<=2 for size in (b[2]-b[0],b[3]-b[1])):
+                matches.append((b,n))
+        check(len(matches)==1,"No unique accessible QR action beside synthetic username")
+        qr,node=matches[0]
+        if not rtl:
+            check("qr" in node.get("content-desc","").lower(),"Native username action lacks QR description")
+        self.check_profile_action_alignment(qr,calendar_rect,scale,self.viewport,rtl)
+        cy=(calendar_rect[1]+calendar_rect[3])/2
+        check(abs(cy-(copy_rect[1]+copy_rect[3])/2)<=4*scale,
+              "Calendar is not vertically centered with the ID action")
+        print("PASS QR/calendar same center X, independent 48dp hit bounds and logical end alignment"+(" RTL" if rtl else " LTR"),flush=True)
+
+    def peer_profile(self,rtl=False):
         self.seed_peer_profile()
         self.visit_contacts()
         # Open only this exact local synthetic contact, then its native chat header.
@@ -1036,13 +1131,28 @@ class Lab:
         else:
             raise RuntimeError("Neutral peer chat header did not render from seeded local contact")
         copy=r"(?s).*(?:Copy Telegram ID:|Скопировать Telegram ID:)\s*"+str(PEER_FIXTURE_ID)
-        self.wait(copy,enabled=True)
-        self.wait(r"(?s).*\b"+re.escape(PEER_FIXTURE_USERNAME)+r"\b.*")
-        self.verify_profile_info_dark("peer-profile-dark",copy_regex=copy)
+        username=r"(?s).*\b"+re.escape(PEER_FIXTURE_USERNAME)+r"\b.*"
+        # Large fonts can place the profile identity below the initial viewport.
+        # Scroll only within this known synthetic peer profile and never tap QR.
+        for _ in range(3):
+            current=self.screen()
+            if self.nodes(copy,current) and self.nodes(username,current):
+                break
+            self.swipe()
+        copy_rect,_=self.wait(copy,enabled=True)
+        username_rect,_=self.wait(username)
         calendar,node=self.wait(self.CALENDAR,enabled=True)
         check(node.get("clickable")=="true","Peer calendar is not actionable")
-        exact=r"(?s).*(?:Account created:\s*March 2017|Аккаунт создан:\s*март[^0-9]*2017).*"
-        self.check_calendar_tooltip(calendar,exact,"peer-profile-date")
+        self.verify_peer_action_alignment(username_rect,calendar,copy_rect,rtl=rtl)
+        if rtl:
+            self.capture("peer-profile-rtl")
+        else:
+            self.verify_profile_info_dark("peer-profile-dark",copy_regex=copy)
+            exact=r"(?s).*(?:Account created:\s*March 2017|Аккаунт создан:\s*март[^0-9]*2017).*"
+            self.check_calendar_tooltip(calendar,exact,"peer-profile-date")
+
+    def peer_profile_rtl(self):
+        self.peer_profile(rtl=True)
 
     def isolated_setup(self, setup, **kwargs):
         try:
@@ -1062,9 +1172,10 @@ class Lab:
             ("large-ru",dict(signed=True,language="ru",large=True),self.russian),
             ("rtl-ar",dict(signed=True,language="ar"),self.arabic),
             ("profile-empty",dict(signed=True),self.profile),
-            ("profile-metadata",dict(signed=True,dark=True,rich=True),self.profile_metadata),
+            ("profile-metadata",dict(signed=True,dark=True,rich=True,bootstrap=True),self.profile_metadata),
             ("profile-estimate",dict(signed=True,estimated=True),self.profile_estimate),
-            ("peer-profile",dict(signed=True,dark=True),self.peer_profile),
+            ("peer-profile",dict(signed=True,dark=True,bootstrap=True),self.peer_profile),
+            ("peer-profile-rtl",dict(signed=True,dark=True,language="ar",large=True,bootstrap=True),self.peer_profile_rtl),
         )
         chosen = getattr(self.a, "stage", None)
         failures = []
@@ -1093,7 +1204,7 @@ if __name__ == "__main__":
     p.add_argument("--avd",required=True)
     p.add_argument("--apk",required=True,type=pathlib.Path)
     p.add_argument("--out",required=True,type=pathlib.Path)
-    p.add_argument("--stage",choices=("entry","manager","navigation","light","dark","accent","large-ru","rtl-ar","profile-empty","profile-metadata","profile-estimate","peer-profile"))
+    p.add_argument("--stage",choices=("entry","manager","navigation","light","dark","accent","large-ru","rtl-ar","profile-empty","profile-metadata","profile-estimate","peer-profile","peer-profile-rtl"))
     lab = Lab(p.parse_args())
     try:
         lab.run_tests()
