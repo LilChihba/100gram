@@ -6,26 +6,36 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ProviderInfo;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.hundredgram.PluginDownload;
 import org.telegram.messenger.hundredgram.DraftPicker;
@@ -51,7 +61,14 @@ public final class PluginManagerActivity extends Activity {
     private LinearLayout body;
     private ProgressBar spinner;
     private boolean busy, destroyed;
-    private int bg, panel, ink, soft, accent, edge;
+    private int bg, panel, ink, soft, separator, ripple;
+    private State currentState;
+    private EngineRow engine;
+    private EditText scratchpad;
+    private String scratchText = "";
+    private int scratchCursor;
+    private boolean showPausedTools, rtl;
+    private int switchAccent, danger;
     private List<PluginStore.Spec> known = new ArrayList<>();
 
     public static void open(Activity owner) {
@@ -78,21 +95,46 @@ public final class PluginManagerActivity extends Activity {
     }
 
     @Override protected void onCreate(Bundle state) {
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES;
+        // Follow the theme of the Telegram screen that launched us, even if it differs from Android.
+        Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+        boolean night = activeTheme != null ? Theme.isCurrentThemeDark() :
+                (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES;
         setTheme(night ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
-        bg = night ? 0xFF11191B : 0xFFF2F6F5;
-        panel = night ? 0xFF1E2A2C : Color.WHITE;
-        ink = night ? 0xFFEDF5F4 : 0xFF142C2D;
-        soft = night ? 0xFFB7CFCC : 0xFF4A6262;
-        accent = night ? 0xFF88E5D6 : 0xFF06695E;
-        edge = night ? 0xFF324345 : 0xFFC9DCD7;
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        getWindow().setStatusBarColor(0xFF203839);
-        getWindow().setNavigationBarColor(0xFF203839);
+        bg = night ? Color.BLACK : 0xFFF2F2F7;
+        panel = night ? 0xFF181818 : Color.WHITE;
+        ink = night ? 0xFFF4F4F7 : 0xFF16161B;
+        soft = night ? 0xFFB4B4BD : 0xFF5C5C66;
+        separator = night ? 0xFF37373D : 0xFFE0E0E6;
+        rtl = LocaleController.isRTL || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        switchAccent = Theme.getColor(Theme.key_switchTrackChecked);
+        danger = night ? 0xFFFF8580 : 0xFFB2222B;
+        ripple = night ? 0x2EFFFFFF : 0x18000000;
+        // File/server themes and user-created accents supply their own palette. Built-in themes
+        // keep the reference's neutral canvas; their switch still uses Telegram's current accent.
+        if (activeTheme != null && (activeTheme.pathToFile != null || activeTheme.info != null ||
+                activeTheme.currentAccentId > Theme.DEFALT_THEME_ACCENT_ID)) {
+            bg = Theme.getColor(Theme.key_windowBackgroundGray);
+            panel = Theme.getColor(Theme.key_windowBackgroundWhite);
+            ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+            soft = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2);
+            separator = Theme.getColor(Theme.key_divider);
+            danger = Theme.getColor(Theme.key_text_RedRegular);
+            ripple = Theme.getColor(Theme.key_listSelector);
+        }
+        boolean lightBars = 299 * Color.red(bg) + 587 * Color.green(bg) + 114 * Color.blue(bg) > 160000;
+        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        if (lightBars) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (lightBars && Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(lightBars && Build.VERSION.SDK_INT < 26 ? Color.BLACK : bg);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setBackgroundColor(bg);
@@ -102,25 +144,30 @@ public final class PluginManagerActivity extends Activity {
             return insets;
         });
         LinearLayout bar = new LinearLayout(this);
+        // Telegram disables platform supportsRtl and performs mirroring itself.
+        bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(panel);
-        bar.setPadding(dp(6), 0, dp(16), 0);
-        outer.addView(bar, new LinearLayout.LayoutParams(MATCH, dp(58)));
-        Button back = button("‹", this::finish);
-        back.setTextSize(28);
-        back.setContentDescription(getString(R.string.hg_back));
-        bar.addView(back, new LinearLayout.LayoutParams(dp(54), MATCH));
-        TextView top = label(getString(R.string.hg_kicker), 13, accent, true);
-        top.setLetterSpacing(.10f);
-        bar.addView(top, new LinearLayout.LayoutParams(0, WRAP, 1));
+        bar.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
+        bar.setMinimumHeight(dp(64));
+        outer.addView(bar, new LinearLayout.LayoutParams(MATCH, WRAP));
+        ImageButton back = roundAction(R.drawable.ic_ab_back, R.string.hg_back, this::finish);
+        if (rtl) back.setScaleX(-1f);
+        TextView title = label(getString(R.string.plugin_ui_title), 22, ink, true);
+        title.setPaddingRelative(dp(10), 0, dp(8), 0);
+        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         spinner = new ProgressBar(this);
         spinner.setContentDescription(getString(R.string.hg_loading));
         spinner.setVisibility(View.GONE);
-        bar.addView(spinner, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        ImageButton info = roundAction(R.drawable.msg_info, R.string.plugin_ui_about_title, this::showInfo);
+        bar.addView(rtl ? info : back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        if (rtl) bar.addView(spinner, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bar.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (!rtl) bar.addView(spinner, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bar.addView(rtl ? back : info, new LinearLayout.LayoutParams(dp(48), dp(48)));
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         body = new LinearLayout(this);
-        body.setPadding(dp(16), dp(16), dp(16), dp(36));
+        body.setPadding(dp(12), dp(4), dp(12), dp(28));
         body.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(body);
         outer.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
@@ -140,7 +187,7 @@ public final class PluginManagerActivity extends Activity {
     private void busy(boolean now) {
         busy = now;
         spinner.setVisibility(now ? View.VISIBLE : View.GONE);
-        body.setAlpha(now ? .72f : 1f);
+        if (engine != null) engine.setEnabled(!now);
     }
 
     private interface Job<T> { T run() throws Exception; }
@@ -200,69 +247,191 @@ public final class PluginManagerActivity extends Activity {
         v.setText(text);       // Treat all imported strings as inert plain text, never HTML or links.
         v.setTextSize(sp);
         v.setTextColor(color);
-        v.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        v.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return v;
     }
     private Button button(CharSequence title, Runnable action) {
         Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        b.setText(title); b.setTextColor(accent); b.setAllCaps(false); b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48));
+        b.setText(title); b.setAllCaps(false); b.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        b.setTextSize(16); b.setTextColor(ink);
+        b.setPaddingRelative(dp(16), dp(10), dp(16), dp(10));
+        b.setMinHeight(dp(50)); b.setMinimumHeight(dp(50));
         b.setOnClickListener(v -> { if (!busy) action.run(); });
         return b;
     }
     private void addAction(LinearLayout owner, int res, Runnable action) {
-        owner.addView(button(getString(res), action), new LinearLayout.LayoutParams(MATCH, WRAP));
+        if (owner.getChildCount() != 0) {
+            View line = new View(this);
+            line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            line.setBackgroundColor(separator);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, 1);
+            if (rtl) lp.rightMargin = dp(16); else lp.leftMargin = dp(16);
+            owner.addView(line, lp);
+        }
+        Button b = button(getString(res), action);
+        int icon = res == R.string.hg_file ? R.drawable.msg_addfolder :
+                res == R.string.hg_link ? R.drawable.msg_link :
+                res == R.string.hg_sample ? R.drawable.msg_fave : 0;
+        if (icon != 0) {
+            b.setCompoundDrawablesWithIntrinsicBounds(rtl ? 0 : icon, 0, rtl ? icon : 0, 0);
+            b.setCompoundDrawableTintList(ColorStateList.valueOf(soft));
+            b.setCompoundDrawablePadding(dp(12));
+        }
+        if (res == R.string.hg_remove) b.setTextColor(danger);
+        owner.addView(b, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
-    private GradientDrawable shape(int color, int border) {
-        GradientDrawable g = new GradientDrawable(); g.setColor(color);
-        g.setCornerRadius(dp(18)); g.setStroke(dp(1), border); return g;
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        return g;
+    }
+    private RippleDrawable surface(int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(ripple), shape(panel, radius), null);
+    }
+    private ImageButton roundAction(int icon, int description, Runnable click) {
+        ImageButton button = new ImageButton(this);
+        button.setImageResource(icon);
+        button.setContentDescription(getString(description));
+        button.setImageTintList(ColorStateList.valueOf(ink));
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setBackground(new InsetDrawable(surface(24), dp(4)));
+        button.setPadding(dp(12), dp(12), dp(12), dp(12));
+        button.setOnClickListener(v -> click.run());
+        return button;
     }
     private LinearLayout box() {
-        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(16), dp(12), dp(16), dp(12)); c.setBackground(shape(panel, edge));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(MATCH, WRAP); p.bottomMargin = dp(12);
-        body.addView(c, p); return c;
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(0, dp(4), 0, dp(4));
+        c.setBackground(shape(panel, 18));
+        c.setClipToOutline(true);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(MATCH, WRAP);
+        p.bottomMargin = dp(8);
+        body.addView(c, p);
+        return c;
     }
     private void text(LinearLayout target, String value, int size, int color, boolean bold) {
-        target.addView(label(value, size, color, bold), new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView t = label(value, size, color, bold);
+        t.setPaddingRelative(dp(16), dp(6), dp(16), dp(6));
+        target.addView(t, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
     private void section(int res) {
-        TextView t = label(getString(res), 18, ink, true);
-        t.setPadding(0, dp(9), 0, dp(8));
+        TextView t = label(getString(res), 14, soft, true);
+        t.setPaddingRelative(dp(16), dp(16), dp(12), dp(8));
+        if (Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
         body.addView(t);
+    }
+
+    /** Single native switch semantic for touch, keyboard and accessibility. Manual physical ordering is
+     * needed here because the upstream manifest opts out of Android's global RTL mirroring. */
+    private final class EngineRow extends LinearLayout {
+        private final boolean checked;
+
+        EngineRow(boolean running) {
+            super(PluginManagerActivity.this);
+            checked = running;
+            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(dp(16), dp(8), dp(16), dp(8));
+            setMinimumHeight(dp(56));
+            setBackground(surface(28));
+            setFocusable(true);
+            setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+            setContentDescription(getString(R.string.plugin_ui_engine));
+
+            TextView caption = label(getString(R.string.plugin_ui_engine), 16, ink, false);
+            caption.setPadding(rtl ? dp(12) : 0, 0, rtl ? 0 : dp(12), 0);
+            caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            Switch indicator = new Switch(getContext());
+            indicator.setShowText(false);
+            indicator.setChecked(running);
+            indicator.setClickable(false);
+            indicator.setFocusable(false);
+            indicator.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            int[][] states = new int[][] { { android.R.attr.state_checked }, {} };
+            indicator.setTrackTintList(new ColorStateList(states, new int[] { switchAccent, soft }));
+            indicator.setThumbTintList(new ColorStateList(states, new int[] {
+                    Theme.getColor(Theme.key_switchTrackBlueThumbChecked),
+                    Theme.getColor(Theme.key_switchTrackBlueThumb) }));
+            if (rtl) indicator.setScaleX(-1f);
+            if (rtl) addView(indicator, new LinearLayout.LayoutParams(WRAP, WRAP));
+            addView(caption, new LinearLayout.LayoutParams(0, WRAP, 1));
+            if (!rtl) addView(indicator, new LinearLayout.LayoutParams(WRAP, WRAP));
+
+            // Only dispatch is paused: no individual install or enable bits are changed.
+            setOnClickListener(v -> {
+                if (!busy) mutate(() -> store.setSafeMode(running));
+            });
+        }
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
+        @Override public CharSequence getAccessibilityClassName() { return Switch.class.getName(); }
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo node) {
+            super.onInitializeAccessibilityNodeInfo(node);
+            node.setCheckable(true);
+            node.setChecked(checked);
+        }
+    }
+
+    private void showInfo() {
+        AlertDialog.Builder info = new AlertDialog.Builder(this).setTitle(R.string.plugin_ui_about_title)
+                .setMessage(getString(R.string.hg_subtitle) + "\n\n" + getString(R.string.plugin_ui_pause_help)
+                        + "\n\n" + getString(R.string.hg_format))
+                .setPositiveButton(android.R.string.ok, null);
+        // Management does not dispatch anything. Preserve access to it even with all effects paused.
+        if (!busy && currentState != null && currentState.safe && !showPausedTools) {
+            info.setNeutralButton(R.string.plugin_ui_manage_paused, (d, w) -> {
+                showPausedTools = true;
+                render(currentState);
+            });
+        }
+        info.show();
     }
 
     private void render(State state) {
         int position = scroll.getScrollY();
+        boolean refocusEngine = engine != null && engine.hasFocus();
+        if (scratchpad != null) {
+            scratchText = scratchpad.getText().toString();
+            scratchCursor = Math.max(0, scratchpad.getSelectionEnd());
+            scratchpad = null;
+        }
+        currentState = state;
         known = state.specs;
         body.removeAllViews();
-        LinearLayout intro = box();
-        intro.setBackground(shape(0xFF143E3C, 0xFF21514D));
-        text(intro, getString(R.string.hg_title), 26, Color.WHITE, true);
-        text(intro, getString(R.string.hg_subtitle), 15, 0xFFD8EDE7, false);
+        final boolean running = !state.safe;
+        if (running) showPausedTools = false;
+        engine = new EngineRow(running);
+        body.addView(engine, new LinearLayout.LayoutParams(MATCH, WRAP));
+        if (refocusEngine) engine.requestFocus();
+        if (!running && !showPausedTools) {
+            scroll.scrollTo(0, 0);
+            return;
+        }
         section(R.string.hg_import_title);
         LinearLayout actions = box();
         addAction(actions, R.string.hg_file, this::choose);
         addAction(actions, R.string.hg_link, this::link);
         addAction(actions, R.string.hg_sample, this::example);
         text(actions, getString(R.string.hg_format), 13, soft, false);
-        LinearLayout safety = box();
-        text(safety, getString(R.string.hg_safe), 18, ink, true);
-        text(safety, getString(state.safe ? R.string.hg_safe_active : R.string.hg_safe_hint), 14, soft, false);
-        addAction(safety, state.safe ? R.string.hg_resume : R.string.hg_pause, () ->
-                mutate(() -> store.setSafeMode(!state.safe)));
         section(R.string.hg_draft_label);
         LinearLayout draft = box();
         final EditText trial = new EditText(this);
         trial.setHint(R.string.hg_draft_hint);
+        scratchpad = trial;
+        trial.setText(scratchText);
+        trial.setSelection(Math.min(scratchCursor, trial.length()));
         trial.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         trial.setMinLines(2); trial.setMaxLines(5);
         trial.setTextColor(ink); trial.setHintTextColor(soft);
         trial.setSaveEnabled(false);
         trial.setFilters(new InputFilter[] { new InputFilter.LengthFilter(4096) });
         draft.setFocusableInTouchMode(true); // Do not open the keyboard on activity launch.
-        draft.addView(trial, new LinearLayout.LayoutParams(MATCH, WRAP));
+        LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(MATCH, WRAP);
+        field.setMarginStart(dp(14)); field.setMarginEnd(dp(14));
+        draft.addView(trial, field);
         addAction(draft, R.string.hg_try_draft, () -> DraftPicker.show(this, new DraftPicker.Host() {
             @Override public boolean active() { return alive() && !busy && trial.isAttachedToWindow(); }
             @Override public void insert(String value) {

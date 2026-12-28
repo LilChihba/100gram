@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_ui_title">Плагины</string>
+    <string name="plugin_ui_engine">Включить систему плагинов</string>
+    <string name="plugin_ui_about_title">О плагинах</string>
+    <string name="plugin_ui_pause_help">Когда переключатель выключен, карточки и шаблоны приостановлены. Плагины и их настройки остаются на устройстве. Ими можно управлять и во время паузы.</string>
+    <string name="plugin_ui_manage_paused">Управление плагинами</string>
+</resources>
