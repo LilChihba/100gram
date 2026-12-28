@@ -204,10 +204,10 @@ class MetadataFixtureTest(unittest.TestCase):
             if args==("emu","avd","name"):
                 return b"hg-ui-test\nOK"
             if args[0]=="pull":
-                with sqlite3.connect(args[2]) as db:
+                with contextlib.closing(sqlite3.connect(args[2])) as db, db:
                     db.execute("CREATE TABLE user_settings(uid INTEGER PRIMARY KEY, info BLOB, pinned INTEGER)")
             if args[0]=="push" and args[-1]=="/data/local/tmp/hg-qa-cache.db":
-                with sqlite3.connect(args[1]) as db:
+                with contextlib.closing(sqlite3.connect(args[1])) as db, db:
                     written.extend(db.execute("SELECT uid,info,pinned FROM user_settings").fetchall())
             return b""
         lab.run=Mock(side_effect=run)
@@ -238,7 +238,7 @@ class MetadataFixtureTest(unittest.TestCase):
         lab.fixture_settings=Mock()
         lab.seed_local_view=Mock()
         def patch(write_rows):
-            with sqlite3.connect(":memory:") as db:
+            with contextlib.closing(sqlite3.connect(":memory:")) as db, db:
                 db.execute("CREATE TABLE users(uid INTEGER PRIMARY KEY,name TEXT,status INTEGER,data BLOB)")
                 db.execute("CREATE TABLE contacts(uid INTEGER PRIMARY KEY,mutual INTEGER)")
                 db.execute("CREATE TABLE user_settings(uid INTEGER PRIMARY KEY,info BLOB,pinned INTEGER)")
