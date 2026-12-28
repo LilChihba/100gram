@@ -53,6 +53,16 @@ for value in ["new NewsActivity(", "callsTabShown()", "newsFeedAllowed()", "INDE
     assert value not in shell
 assert "new CallLogActivity(" not in routes
 dialogs = (ui / "DialogsActivity.java").read_text()
+# The visible root title is the invariant local brand, not an ImageSpan
+# hiding the replacement string beneath the upstream Telegram logo.
+assert re.search(r"if \(hasMainTabs && searchString == null && !inPreviewMode\) \{"
+                 r"[^}]*logoDrawable = null;\s*actionBar\.setTitle\(context\.getString\(R\.string\.hundredgram_app_name\), statusDrawable\);",
+                 dialogs)
+assert "actionBar.setTitle(getString(R.string.ArchivedChats));" in dialogs
+assert "actionBar.setTitle(DialogObject.getName(community));" in dialogs
+assert "SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));" in dialogs
+brand = ET.parse(root / "res/values/hundredgram_brand.xml").getroot().find("string")
+assert brand.get("name") == "hundredgram_app_name" and brand.get("translatable") == "false" and brand.text == "100gram"
 calls = (ui / "CallLogActivity.java").read_text()
 assert "presentFragment(new ContactsActivity(null))" in dialogs and "presentFragment(new CallLogActivity())" in dialogs
 assert "GroupCallShowInMainTabs" not in calls and "HideCallTab" not in calls
