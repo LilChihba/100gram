@@ -7,11 +7,14 @@ import hashlib
 import pathlib
 import re
 import sqlite3
+import statistics
 import sys
 import struct
 import subprocess as sp
 import tempfile
 import time
+import urllib.parse
+import zlib
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -22,15 +25,19 @@ def check(ok, msg):
     if not ok:
         raise RuntimeError(msg)
 
-FIXTURE_ID = 900000001
+FIXTURE_ID = 900000001  # falls in a gap of the anonymized date estimator
+ESTIMATE_FIXTURE_ID = 3000000  # public aggregate-band boundary, not a source account
 FIXTURE_USERNAME = "hundredgram_ui_fixture"
 FIXTURE_TITLE = "Synthetic metadata title"
 FIXTURE_ARTIST = "Synthetic metadata artist"
+FIXTURE_PHONE = "12025550100"  # fictional NANP 555-0100, profile metadata only
+ART_CYAN = (0, 210, 230)
+ART_ORANGE = (255, 115, 0)
 
 
-def constructor(name):
+def constructor(name, relative="TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java"):
     # Derive constructor IDs from the pinned TL schema, rather than a stale layer.
-    src = (ROOT / "TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java").read_text()
+    src = (ROOT / relative).read_text()
     m = re.search(r'class ' + re.escape(name) + r' extends \w+\s*\{\s*public static final int constructor = 0x([\dA-Fa-f]+);', src)
     check(m, "Cannot identify test schema: " + name)
     return int(m[1], 16)
@@ -43,22 +50,29 @@ def tl_bytes(value):
     return v + b"\0" * (-len(v) % 4)
 
 
-def tl_user_fixture():
-    # Local-only render fixture: no auth key, data center, phone, access hash or session.
-    data = struct.pack("<IIIq", constructor("TL_user"), (1 << 10) | (1 << 1) | (1 << 3), 0, FIXTURE_ID)
+def tl_user_fixture(full=False,user_id=FIXTURE_ID):
+    # Local-only render fixture: no auth key, data center, access hash or session.
+    # Only the rich-profile scenario adds a reserved fictional phone as metadata.
+    flags = (1 << 10) | (1 << 1) | (1 << 3) | ((1 << 4) if full else 0)
+    data = struct.pack("<IIIq", constructor("TL_user"), flags, 0, user_id)
     data += tl_bytes("UI Fixture") + tl_bytes(FIXTURE_USERNAME)
+    if full:
+        data += tl_bytes(FIXTURE_PHONE)
     root = ET.Element("map")
     ET.SubElement(root, "string", name="user").text = base64.b64encode(data).decode("ascii")
     ET.SubElement(root, "boolean", name="syncContacts", value="false")
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def tl_full_fixture():
+def tl_full_fixture(rich=False):
     """Only public-model metadata, no audio bytes, remote reference, auth or playable asset."""
-    b = struct.pack("<IIIqII", constructor("TL_userFull"), 0, 1 << 21, FIXTURE_ID,
+    b = struct.pack("<IIIqII", constructor("TL_userFull"), 0, (1 << 21) | ((1 << 5) if rich else 0), FIXTURE_ID,
                     constructor("TL_peerSettings"), 1 << 15)
     b += tl_bytes("04.2022")
     b += struct.pack("<III", constructor("TL_peerNotifySettings"), 0, 0)
+    if rich:
+        b += struct.pack("<IIIII", constructor("TL_birthday","TMessagesProj/src/main/java/org/telegram/tgnet/tl/TL_account.java"),
+                         1, 17, 7, 1994)
     # Document flags zero: neither thumbnails nor video covers. No real size, date, hash,
     # DC or file reference; cannot identify an external document. Synthetic ID is local only.
     b += struct.pack("<IIqq", constructor("TL_document"), 0, 900000002, 0)
@@ -66,6 +80,23 @@ def tl_full_fixture():
     b += struct.pack("<qIII", 0, 0, 0x1cb5c415, 1)
     b += struct.pack("<III", constructor("TL_documentAttributeAudio"), 3, 0)
     return b + tl_bytes(FIXTURE_TITLE) + tl_bytes(FIXTURE_ARTIST)
+
+
+def artwork_png():
+    """Neutral synthetic image (not album art from any work). PNG bytes, no external dependencies."""
+    def chunk(kind,data):
+        return struct.pack(">I",len(data)) + kind + data + struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+    size=64
+    pixels=b"".join(b"\0" + bytes(ART_CYAN if y < size//2 else ART_ORANGE)*size for y in range(size))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR",struct.pack(">IIBBBBB",size,size,8,2,0,0,0)) +
+            chunk(b"IDAT",zlib.compress(pixels)) + chunk(b"IEND",b""))
+
+
+def artwork_cache_names():
+    # Match the existing native MessageObject artwork cache key; never open a URL.
+    term=urllib.parse.quote_plus(FIXTURE_ARTIST+" - "+FIXTURE_TITLE)
+    value="athumb://itunes.apple.com/search?term="+term+"&entity=song&limit=4"
+    return tuple(hashlib.md5((value+suffix).encode()).hexdigest()+".jpg" for suffix in ("","&s=1"))
 
 
 class TransportError(RuntimeError):
@@ -253,14 +284,14 @@ class Lab:
         self.a.out.mkdir(parents=True,exist_ok=True)
         self.prepared = True
 
-    def seed_local_view(self):
+    def seed_local_view(self, full=False, user_id=FIXTURE_ID):
         # This is not authentication. Use only a newly created empty package on an offline AVD.
         self.shell("am","force-stop",PKG)
         pref = "/data/user/0/"+PKG+"/shared_prefs/"
         # No copying/reading private app data. Install just this generated mock profile into the fresh lab.
         with tempfile.TemporaryDirectory() as tmp:
             f = pathlib.Path(tmp)/"userconfing.xml"
-            f.write_bytes(tl_user_fixture())
+            f.write_bytes(tl_user_fixture(full,user_id))
             self.run("push",str(f),"/data/local/tmp/hg-fixture.xml")
         uid = self.shell("stat","-c","%u", "/data/user/0/"+PKG)
         check(re.fullmatch(r"[1-9]\d{3,}",uid), "Invalid package UID")
@@ -275,7 +306,7 @@ class Lab:
         # Wait for the app itself to create its real database, on this exclusively synthetic
         # AVD. Then mutate exactly one local TL user_settings row while it is stopped.
         # This does not read or copy any real account or connected-device database.
-        self.wait(self.TAB_NAMES[0], bottom=True)
+        self.wait(self.TAB_NAMES[self.CHATS], bottom=True)
         check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
               "Refusing metadata fixture outside the prepared disposable AVD")
         for table in ("iptables","ip6tables"):
@@ -292,7 +323,7 @@ class Lab:
                 self.run("pull", path + "-wal", str(local) + "-wal")
             with contextlib.closing(sqlite3.connect(local)) as db:
                 db.execute("INSERT OR REPLACE INTO user_settings(uid,info,pinned) VALUES(?,?,0)",
-                           (FIXTURE_ID, tl_full_fixture()))
+                           (FIXTURE_ID, tl_full_fixture(rich=True)))
                 db.commit()
                 checkpoint = db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                 check(checkpoint is not None and checkpoint[0] == 0, "Synthetic DB checkpoint failed")
@@ -304,6 +335,27 @@ class Lab:
         self.shell("chmod", "600", path)
         self.shell("restorecon", path)
         self.shell("rm", "-f", path + "-wal", path + "-shm", "/data/local/tmp/hg-qa-cache.db")
+        # Populate only the generated native artwork cache keys. No network request,
+        # media file, external fetch or real cover artwork.
+        cache = "/data/user/0/"+PKG+"/cache/"
+        external = "/sdcard/Android/data/"+PKG+"/cache/"
+        check(self.shell("stat","-c","%u",cache) == self.uid, "Synthetic artwork cache owner differs")
+        # AndroidUtilities.getCacheDir prefers own external cache when mounted and writable.
+        # Seed both exact package-specific paths if present; never scan shared storage.
+        external_exists=self.shell("test","-d",external,"&&","echo","yes","||","echo","no")=="yes"
+        with tempfile.TemporaryDirectory() as tmp:
+            cover = pathlib.Path(tmp)/"synthetic.png"
+            cover.write_bytes(artwork_png())
+            self.run("push",str(cover),"/data/local/tmp/hg-qa-cover.png")
+        for basename in artwork_cache_names():
+            target=cache+basename
+            self.shell("cp","/data/local/tmp/hg-qa-cover.png",target)
+            self.shell("chown",self.uid+":"+self.uid,target)
+            self.shell("chmod","600",target)
+            self.shell("restorecon",target)
+            if external_exists:
+                self.shell("cp","/data/local/tmp/hg-qa-cover.png",external+basename)
+        self.shell("rm","-f","/data/local/tmp/hg-qa-cover.png")
         self.start()
 
     def fixture_settings(self, language="en", custom=False):
@@ -355,8 +407,12 @@ class Lab:
     def gray_ratio(points, c, tolerance):
         return sum(max(abs(v-c) for v in pix)<=tolerance for pix in points)/max(len(points),1)
 
+    def visit_contacts(self):
+        self.tap(self.TAB_NAMES[self.CONTACTS],bottom=True)
+        self.wait(r"Search contacts|Search people by username|Поиск контактов|Поиск людей по имени пользователя")
+
     def visit_hub(self):
-        self.tap(self.TAB_NAMES[1],bottom=True)
+        self.tap(self.TAB_NAMES[self.SETTINGS],bottom=True)
         self.tap("100gram")
         self.wait(self.APPEARANCE)
 
@@ -369,7 +425,7 @@ class Lab:
         check(graphite > .35 if expect else graphite < .30,
               name + (" did not use neutral graphite surfaces" if expect else " unexpectedly uses default graphite"))
 
-    def fresh(self, *, signed=False, language="en", dark=False, custom=False, large=False):
+    def fresh(self, *, signed=False, language="en", dark=False, custom=False, large=False, rich=False, estimated=False):
         # Only the app installed by prepare(), on the very same isolated, disposable AVD.
         check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
               "Refusing scenario reset outside the freshly prepared emulator")
@@ -383,20 +439,23 @@ class Lab:
         self.shell("settings","put","system","font_scale","1.5" if large else "1.0")
         if signed or language != "en" or custom:
             self.fixture_settings(language,custom)
+        self.fixture_id=ESTIMATE_FIXTURE_ID if estimated else FIXTURE_ID
         if signed:
-            self.seed_local_view()
+            self.seed_local_view(full=rich,user_id=self.fixture_id)
         else:
             self.start()
 
     def light(self):
-        self.wait(self.TAB_NAMES[0],bottom=True)
+        self.wait(self.TAB_NAMES[self.CHATS],bottom=True)
         time.sleep(1)
         self.capture("chats-light")
         check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,7)<.2, "Light Chats canvas unexpectedly graphite")
-        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.visit_contacts()
+        self.verify_graphite("contacts-light",expect=False)
+        self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
         self.wait(r"UI Fixture(?:[, ].*)?")
         self.verify_graphite("profile-light",expect=False)
-        self.tap(self.TAB_NAMES[1],bottom=True)
+        self.tap(self.TAB_NAMES[self.SETTINGS],bottom=True)
         self.wait("100gram")
         self.verify_graphite("settings-light",expect=False)
         self.tap("100gram")
@@ -407,19 +466,21 @@ class Lab:
         self.verify_graphite("plugins-light",expect=False)
 
     def dark(self):
-        self.wait(self.TAB_NAMES[0],bottom=True)
+        self.wait(self.TAB_NAMES[self.CHATS],bottom=True)
         time.sleep(2)
         self.capture("chats-dark")
         check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,6)>.45, "Default dark Chats canvas is not near #181818")
         check(self.gray_ratio(self.sample((.04,.045,.95,.092)),24,7)>.24, "Default dark header mismatches graphite")
-        rect,_ = self.wait(self.TAB_NAMES[1],bottom=True)
+        rect,_ = self.wait(self.TAB_NAMES[self.SETTINGS],bottom=True)
         vw,vh = self.viewport[2:]
         pill = self.sample((rect[0]/vw,rect[1]/vh,rect[2]/vw,rect[3]/vh))
         check(self.gray_ratio(pill,35,8)>.16, "Bottom pill did not retain the raised graphite surface")
-        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.visit_contacts()
+        self.verify_graphite("contacts-dark")
+        self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
         self.wait(r"UI Fixture(?:[, ].*)?")
-        self.verify_graphite("profile-dark")
-        self.tap(self.TAB_NAMES[1],bottom=True)
+        self.verify_profile_info_dark("profile-dark")
+        self.tap(self.TAB_NAMES[self.SETTINGS],bottom=True)
         self.wait("100gram")
         self.verify_graphite("settings-dark")
         self.tap("100gram")
@@ -430,14 +491,16 @@ class Lab:
         self.verify_graphite("plugins-dark")
 
     def custom(self):
-        self.wait(self.TAB_NAMES[0],bottom=True)
+        self.wait(self.TAB_NAMES[self.CHATS],bottom=True)
         time.sleep(1)
         self.capture("chats-custom")
         check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,5)<.5, "Explicit accent is being replaced by default graphite")
-        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.visit_contacts()
+        self.verify_graphite("contacts-custom",expect=False)
+        self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
         self.wait(r"UI Fixture(?:[, ].*)?")
         self.verify_graphite("profile-custom",expect=False)
-        self.tap(self.TAB_NAMES[1],bottom=True)
+        self.tap(self.TAB_NAMES[self.SETTINGS],bottom=True)
         self.wait("100gram")
         self.verify_graphite("settings-custom",expect=False)
         self.tap("100gram")
@@ -449,6 +512,7 @@ class Lab:
 
     def russian(self):
         self.wait(r"Чаты",bottom=True)
+        self.wait(r"Контакты",bottom=True)
         self.wait(r"Настройки",bottom=True)
         self.wait(r"Профиль",bottom=True)
         self.visit_hub()
@@ -458,10 +522,11 @@ class Lab:
         self.hub(deep=True)
 
     def arabic(self):
-        chats = self.wait(self.TAB_NAMES[0],bottom=True)[0]
-        settings = self.wait(self.TAB_NAMES[1],bottom=True)[0]
-        profile = self.wait(self.TAB_NAMES[2],bottom=True)[0]
-        check(chats[0] > settings[0] > profile[0], "RTL tabs failed to mirror their order")
+        chats = self.wait(self.TAB_NAMES[self.CHATS],bottom=True)[0]
+        contacts = self.wait(self.TAB_NAMES[self.CONTACTS],bottom=True)[0]
+        settings = self.wait(self.TAB_NAMES[self.SETTINGS],bottom=True)[0]
+        profile = self.wait(self.TAB_NAMES[self.PROFILE],bottom=True)[0]
+        check(chats[0] > contacts[0] > settings[0] > profile[0], "RTL tabs failed to mirror their order")
         self.visit_hub()
         self.capture("hub-rtl")
         backs = [n for n in self.screen().iter("node") if n.get("class")=="android.widget.ImageButton"
@@ -471,7 +536,8 @@ class Lab:
 
     ENGINE = r"Enable plugin system|Включить систему плагинов"
     FILE = r"Choose a file|Выбрать файл"
-    TAB_NAMES = (r"Chats|Чаты",r"Settings|Настройки",r"Profile|Профиль")
+    CHATS, CONTACTS, SETTINGS, PROFILE = range(4)
+    TAB_NAMES = (r"Chats|Чаты",r"Contacts|Контакты",r"Settings|Настройки",r"Profile|Профиль")
     PLUGINS = r"Plugins|Плагины"
     APPEARANCE = r"Appearance|Внешний вид"
     FORBIDDEN = (r"(?s).*(?:ghost mode|режим призрака|\bspy\b|шпион|\bfilters\b|фильтры|"
@@ -580,21 +646,25 @@ class Lab:
             check(rect[1] > self.viewport[3] * .6 and rect[3] < self.viewport[3], "Tab hidden by system bar or not in bottom pill")
             rects.append(rect)
         centers = [(r[0]+r[2])//2 for r in rects]
-        check(centers == sorted(centers) and len(set(centers)) == 3, "Incorrect visible bottom tab order")
+        check(centers == sorted(centers) and len(set(centers)) == 4, "Incorrect visible bottom tab order")
         check(not self.nodes(self.FEED,tree), "Removed Feed tab is still exposed")
         self.capture("tabs")
-        self.tap(labels[2], bottom=True)
+        self.visit_contacts()
+        self.capture("contacts")
+        _,selected = self.wait(labels[self.CONTACTS],bottom=True)
+        check(selected.get("selected")=="true", "The selected Contacts tab was not exposed to accessibility")
+        self.tap(labels[self.PROFILE], bottom=True)
         self.wait(r"UI Fixture(?:[, ].*)?")
-        _,selected = self.wait(labels[2],bottom=True)
+        _,selected = self.wait(labels[self.PROFILE],bottom=True)
         check(selected.get("selected")=="true", "The selected Profile tab was not exposed to accessibility")
-        self.tap(labels[1], bottom=True)
+        self.tap(labels[self.SETTINGS], bottom=True)
         self.tap("100gram")
         self.hub(deep=True)
         self.capture("hub")
         self.back()
         self.wait(r"100gram")
-        self.tap(labels[0], bottom=True)
-        print("PASS three accessibility-labelled tabs, expected order/bounds, no Feed, synthetic profile, Settings and Android Back")
+        self.tap(labels[self.CHATS], bottom=True)
+        print("PASS four accessibility-labelled tabs including native Contacts, expected order/bounds, no Feed, synthetic profile, Settings and Android Back")
 
     def no_prelogin_entry(self):
         tree = self.screen()
@@ -620,38 +690,132 @@ class Lab:
         self.plugin_flow()
 
     CALENDAR = r"Registration date|Дата регистрации"
-    COPY_ID = r"(?s).*(?:Copy Telegram ID:|Скопировать Telegram ID:)\s*"+str(FIXTURE_ID)
+    @property
+    def COPY_ID(self):
+        return r"(?s).*(?:Copy Telegram ID:|Скопировать Telegram ID:)\s*"+str(getattr(self,"fixture_id",FIXTURE_ID))
 
-    def profile(self, metadata=False):
-        self.tap(self.TAB_NAMES[2],bottom=True)
+    def bounds_region(self, rect, fractions):
+        x0,y0,x1,y1=rect
+        w,h=self.viewport[2:]
+        a,b,c,d=fractions
+        return ((x0+(x1-x0)*a)/w,(y0+(y1-y0)*b)/h,(x0+(x1-x0)*c)/w,(y0+(y1-y0)*d)/h)
+
+    def verify_profile_info_dark(self, screenshot=None):
+        rect,_=self.wait(self.COPY_ID,enabled=True)
+        if screenshot:
+            self.capture(screenshot)
+        # Sample blank far end of the ID copy row, not text, icon or divider.
+        middle=self.bounds_region(rect,(.65,.18,.95,.81))
+        info=self.sample(middle)
+        _,vh=self.viewport[2:]
+        outside=self.sample((.003,(rect[1]+(rect[3]-rect[1])*.25)/vh,.022,(rect[1]+(rect[3]-rect[1])*.75)/vh))
+        info_share=self.gray_ratio(info,24,3)
+        outer_share=self.gray_ratio(outside,16,3)
+        print("Profile info card #181818 ratio %.3f, outer #101010 ratio %.3f"%(info_share,outer_share),flush=True)
+        check(info_share>.45 and outer_share>.45, "Profile info card and canvas are not distinctly graphite")
+
+    def verify_artwork(self, music):
+        rect,_=self.wait(music)
+        area=self.bounds_region(rect,(.015,.08,.28,.92))
+        def share(pixels,target):
+            return sum(max(abs(a-b) for a,b in zip(p,target))<=24 for p in pixels)/max(1,len(pixels))
+        until=time.monotonic()+15
+        while True:
+            colors=self.sample(area)
+            cyan,orange=share(colors,ART_CYAN),share(colors,ART_ORANGE)
+            if cyan>.025 and orange>.025:
+                break
+            check(time.monotonic()<until,"Synthetic local cover artwork did not render in the music banner")
+            time.sleep(.6)
+        print("PASS local cover pixels cyan %.3f, orange %.3f"%(cyan,orange),flush=True)
+        # Avoid the thumbnail and text by sampling the far-end rounded-card interior.
+        upper=self.sample(self.bounds_region(rect,(.29,.17,.40,.25)))
+        lower=self.sample(self.bounds_region(rect,(.82,.64,.92,.78)))
+        def median_rgb(points):
+            check(len(points)>0,"Music color sample is empty")
+            return tuple(round(statistics.median(p[i] for p in points)) for i in range(3))
+        top,bottom=median_rgb(upper),median_rgb(lower)
+        check(sum(abs(a-b) for a,b in zip(top,bottom))>=12, "Music banner background has no discernible gradient")
+        print("PASS distinct music gradient sample",top,bottom,flush=True)
+        return rect
+
+    def check_calendar_tooltip(self, rect, expected, shot):
+        # A non-focusable PopupWindow may not be included by getRootInActiveWindow.
+        # Collect the real accessibility announcement (isolated emulator only);
+        # take the screenshot *while* the 6.5s popup is visible. Never print event text.
+        event_cmd=self.adb+["shell","timeout","4","uiautomator","events"]
+        events=sp.Popen(event_cmd,stdout=sp.PIPE,stderr=sp.STDOUT)
+        output=b""
+        try:
+            time.sleep(.65)
+            self.shell("input","tap",str((rect[0]+rect[2])//2),str((rect[1]+rect[3])//2))
+            time.sleep(.85)
+            self.capture(shot)
+            try:
+                output,_=events.communicate(timeout=5)
+            except sp.TimeoutExpired:
+                events.kill()
+                output,_=events.communicate(timeout=3)
+        finally:
+            if events.poll() is None:
+                events.kill()
+                events.wait(timeout=3)
+        event_text=output.decode(errors="replace")
+        # Require explicit app package and expected localized announcement in
+        # the same event, not arbitrary synthetic text in a different window.
+        announced=any(PKG in line and "TYPE_ANNOUNCEMENT" in line and re.search(expected,line,re.I)
+                      for line in event_text.splitlines())
+        tree=self.screen()
+        check(announced or bool(self.nodes(expected,tree)), "Registration tooltip text was not observable in app accessibility")
+        check(not self.nodes(r"OK|ОК",tree),"Registration date uses a modal OK dialog instead of a contextual tooltip")
+        print("PASS calendar reveals contextual registration information only on tap",flush=True)
+
+    def profile(self, metadata=False, estimated=False):
+        self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
         self.wait(r"UI Fixture(?:[, ].*)?")
-        self.wait(r"(?s).*\b"+re.escape(FIXTURE_USERNAME)+r"\b.*")
+        user_rect,_=self.wait(r"(?s).*\b"+re.escape(FIXTURE_USERNAME)+r"\b.*")
         rect,node = self.wait(self.COPY_ID,enabled=True)
         check(node.get("clickable")=="true", "Numeric Telegram ID has no accessible copy action")
-        self.tap(self.COPY_ID)
-        self.wait(self.CALENDAR,enabled=True)
+        check(user_rect[1]<rect[1],"Telegram ID row is not below the username")
+        calendar_rect,_=self.wait(self.CALENDAR,enabled=True)
+        check(calendar_rect[0]>=rect[2]-8 and abs((calendar_rect[1]+calendar_rect[3])-(rect[1]+rect[3]))<max(1,rect[3]-rect[1]),
+              "Registration calendar is not independently aligned to the right of ID")
+        # A registration date must never be shown in a separate row before the tap.
+        registration_text=r"(?s).*(?:You created your account:\s*April 2022|Вы создали свой аккаунт:\s*апрел[^0-9]*2022).*"
+        unknown_text=r"(?s).*(?:Registration date unavailable|Дата регистрации недоступна).*"
+        estimate_text=r"(?s).*(?:You created your account approximately\s+December 2013|Вы создали свой аккаунт примерно[^0-9]*декабр[^0-9]*2013).*"
+        check(not self.nodes(registration_text) and not self.nodes(unknown_text) and not self.nodes(estimate_text),
+              "Calendar date or unavailable message is already visible without tapping")
         if metadata:
             # One accessible metadata banner, not a second playback action or fake album.
             music = r"(?s).*"+re.escape(FIXTURE_TITLE)+r".*"+re.escape(FIXTURE_ARTIST)+r".*"
             self.wait(music)
-            check(len(self.nodes(music))==1, "Duplicate synthetic profile music banners")
+            check(len({tuple(b) for b,_ in self.nodes(music)})==1, "Duplicate synthetic profile music banners")
+            music_rect=self.verify_artwork(music)
+            phone_rect,_=self.wait(r"(?s).*(?:555[^0-9]*0100|12025550100).*")
+            birthday_rect,_=self.wait(r"(?s).*(?:Jul(?:y)?[^0-9]*17|17[^0-9]*Jul(?:y)?|17[^0-9]*июл).*")
+            check(music_rect[3]<=phone_rect[1]+8 and phone_rect[1]<user_rect[1]<rect[1]<birthday_rect[1],
+                  "Music banner must be separate above the ordered phone/username/ID/birthday information")
+            self.verify_profile_info_dark()
             self.capture("profile-music")
         else:
             check(not self.nodes(r"(?s).*(?:Profile music|Synthetic metadata title|Музыка в профиле).*"),
                   "Empty profile has phantom saved music metadata")
-            self.capture("profile-empty")
-        self.tap(self.CALENDAR)
-        if metadata:
-            self.wait(r"(?s).*(?:Apr(?:il)?|апрел).*2022.*")
-        else:
-            self.wait(r"Registration date unavailable|Дата регистрации недоступна")
-        self.capture("profile-date" if metadata else "profile-date-unavailable")
-        self.tap(r"OK|ОК")
-        self.wait(self.CALENDAR)
+            self.capture("profile-estimated" if estimated else "profile-empty")
+        # Test the ID action on the empty fixture before the non-modal date tooltip.
+        if not metadata:
+            self.tap(self.COPY_ID)
+            calendar_rect,_=self.wait(self.CALENDAR,enabled=True)
+        expected=registration_text if metadata else estimate_text if estimated else unknown_text
+        shot="profile-date" if metadata else "profile-date-estimated" if estimated else "profile-date-unavailable"
+        self.check_calendar_tooltip(calendar_rect,expected,shot)
 
     def profile_metadata(self):
         self.seed_full_profile()
         self.profile(metadata=True)
+
+    def profile_estimate(self):
+        self.profile(estimated=True)
 
     def isolated_setup(self, setup, **kwargs):
         try:
@@ -671,7 +835,8 @@ class Lab:
             ("large-ru",dict(signed=True,language="ru",large=True),self.russian),
             ("rtl-ar",dict(signed=True,language="ar"),self.arabic),
             ("profile-empty",dict(signed=True),self.profile),
-            ("profile-metadata",dict(signed=True,dark=True),self.profile_metadata),
+            ("profile-metadata",dict(signed=True,dark=True,rich=True),self.profile_metadata),
+            ("profile-estimate",dict(signed=True,estimated=True),self.profile_estimate),
         )
         chosen = getattr(self.a, "stage", None)
         failures = []
@@ -700,7 +865,7 @@ if __name__ == "__main__":
     p.add_argument("--avd",required=True)
     p.add_argument("--apk",required=True,type=pathlib.Path)
     p.add_argument("--out",required=True,type=pathlib.Path)
-    p.add_argument("--stage",choices=("entry","manager","navigation","light","dark","accent","large-ru","rtl-ar","profile-empty","profile-metadata"))
+    p.add_argument("--stage",choices=("entry","manager","navigation","light","dark","accent","large-ru","rtl-ar","profile-empty","profile-metadata","profile-estimate"))
     lab = Lab(p.parse_args())
     try:
         lab.run_tests()
