@@ -12410,7 +12410,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (registrationOwner != null || registrationLookup != null
                 || !cell.isExternalActionAdvertised() || !externalRegistrationAvailable()
                 || !registrationOwnerActive(cell, peer, owner, account)) return;
-        // The user deliberately tapped the calendar bearing the already visible disclosure.
+        // The user deliberately tapped the fully visible calendar with its current external action description.
         cell.dismissRegistrationHint();
         registrationOwner = cell;
         startManualRegistration(cell, peer, owner, account);

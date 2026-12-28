@@ -11,7 +11,6 @@
     <string name="hg_profile_registration_self_estimate">You created your account approximately %1$s.</string>
     <string name="hg_profile_registration_peer_estimate">Account created approximately %1$s.</string>
     <string name="hg_profile_registration_estimate_note">Estimated from public Telegram ID ranges; it could be off by several months.</string>
-    <string name="hg_profile_registration_manual_notice">ID → @ayugrambot\nfrom your account</string>
     <string name="hg_profile_registration_manual_calendar">Registration date via the third-party bot @ayugrambot. Tap to send the selected profile ID. The request is associated with your Telegram account.</string>
     <string name="hg_profile_registration_manual_loading">Requesting an external estimate…</string>
     <string name="hg_profile_registration_manual_unavailable">External estimate unavailable. The date remains unknown.</string>

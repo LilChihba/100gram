@@ -40,11 +40,11 @@ public final class ManualRegistrationLookup<B> {
         this.result = result;
     }
 
-    /** Deliberate calendar tap only. A newly visible label does not authorize that earlier tap. */
-    public static void dispatchCalendarTap(boolean disclosureWasVisible, boolean disclosureStillVisible,
+    /** Deliberate calendar tap only. A newly advertised external action never authorizes an earlier local tap. */
+    public static void dispatchCalendarTap(boolean externalActionWasAdvertised, boolean externalActionStillAdvertised,
                                            boolean lookupRunning, Runnable external, Runnable local) {
         if (lookupRunning) return;
-        if (disclosureWasVisible && disclosureStillVisible) {
+        if (externalActionWasAdvertised && externalActionStillAdvertised) {
             external.run();
         } else {
             local.run();

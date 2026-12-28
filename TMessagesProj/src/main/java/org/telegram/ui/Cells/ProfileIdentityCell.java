@@ -6,7 +6,6 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Rect;
-import android.text.Layout;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -32,7 +31,7 @@ import java.util.function.Supplier;
 public final class ProfileIdentityCell extends LinearLayout {
     private final Theme.ResourcesProvider colors;
     private final LinearLayout copy;
-    private final TextView number, caption, externalNotice;
+    private final TextView number, caption;
     private final ImageButton calendar;
     private int primary, secondary, selector;
     private boolean colorsSet;
@@ -41,7 +40,7 @@ public final class ProfileIdentityCell extends LinearLayout {
     private Runnable onHintClosed;
     private final BooleanSupplier externalAvailable;
     private final Consumer<ProfileIdentityCell> onUnavailable;
-    private boolean lookupRunning;
+    private boolean lookupRunning, externalActionAdvertised;
     private final Consumer<ProfileIdentityCell> onDetach;
     private final Runnable hideRegistrationHint = this::closeRegistrationHintByUser;
 
@@ -74,30 +73,12 @@ public final class ProfileIdentityCell extends LinearLayout {
         copy.addView(number);
         copy.addView(caption);
 
-        // Compact disclosure belongs to the trailing calendar action, not below the copied ID.
-        // The text may wrap, but the calendar itself always occupies the native QR's fixed end slot.
-        LinearLayout actionGroup = new LinearLayout(context);
-        actionGroup.setOrientation(HORIZONTAL);
-        actionGroup.setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        actionGroup.setGravity(Gravity.CENTER_VERTICAL);
-        actionGroup.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        externalNotice = new TextView(context);
-        externalNotice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        externalNotice.setGravity((rtl ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
-        externalNotice.setText(getString(R.string.hg_profile_registration_manual_notice));
-        externalNotice.setPadding(dp(4), dp(6), dp(4), dp(6));
-        externalNotice.setSingleLine(false);
-        externalNotice.setEllipsize(null);
-        externalNotice.setMaxWidth(dp(124));
-        externalNotice.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        externalNotice.setVisibility(GONE);
-
         calendar = new ImageButton(context);
         calendar.setScaleType(ImageView.ScaleType.CENTER);
         calendar.setImageResource(R.drawable.msg_calendar);
         calendar.setContentDescription(getString(R.string.hg_profile_registration));
         calendar.setOnClickListener(v -> {
-            // Never disclose an ID from a click whose external-action label was not already visible.
+            // A stale local calendar tap must not become an external request after eligibility refresh.
             boolean advertisedBeforeTap = isExternalActionAdvertised();
             refreshRegistrationAction();
             ManualRegistrationLookup.dispatchCalendarTap(advertisedBeforeTap, isExternalActionAdvertised(), lookupRunning,
@@ -112,12 +93,8 @@ public final class ProfileIdentityCell extends LinearLayout {
         LayoutParams cal = new LayoutParams(dp(TextDetailCell.TRAILING_ACTION_SIZE_DP), dp(TextDetailCell.TRAILING_ACTION_SIZE_DP));
         if (rtl) cal.leftMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP);
         else cal.rightMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP);
-        LayoutParams notice = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        if (!rtl) actionGroup.addView(externalNotice, notice);
-        actionGroup.addView(calendar, cal);
-        if (rtl) actionGroup.addView(externalNotice, notice);
         if (!rtl) addView(copy, cp);
-        addView(actionGroup, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        addView(calendar, cal);
         if (rtl) addView(copy, cp);
         updateColors();
     }
@@ -147,44 +124,23 @@ public final class ProfileIdentityCell extends LinearLayout {
     /** Local eligibility only: binding or attachment cannot start a request. */
     private void refreshRegistrationAction() {
         boolean external = boundId > 0 && externalAvailable.getAsBoolean();
-        int visibility = external ? VISIBLE : GONE;
-        if (externalNotice.getVisibility() != visibility) {
-            externalNotice.setVisibility(visibility);
-            calendar.setContentDescription(getString(external ?
-                    R.string.hg_profile_registration_manual_calendar : R.string.hg_profile_registration));
-        }
-    }
-
-    @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        // Leave a reasonable width for the 64-bit ID and reserve the native end slot first.
-        // With narrower rows the adjacent caption wraps; it never pushes or shrinks the icon.
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-            int room = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
-                    - dp(TextDetailCell.TRAILING_ACTION_SIZE_DP) - dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP));
-            int copyReserve = Math.min(dp(136), (int) (room * 0.64f));
-            int labelMax = Math.min(dp(124), Math.max(0, room - copyReserve));
-            if (externalNotice.getMaxWidth() != labelMax) externalNotice.setMaxWidth(labelMax);
-        }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        externalActionAdvertised = external;
+        calendar.setContentDescription(getString(external ?
+                R.string.hg_profile_registration_manual_calendar : R.string.hg_profile_registration));
     }
 
     public boolean isExternalActionAdvertised() {
-        if (lookupRunning || !isBoundTo(boundId) || !externalNotice.isShown()) return false;
-        // A partially clipped or incomplete caption cannot authorize a direct transfer.
-        // Check the actual laid-out text as well as the visible view rectangle.
-        Layout layout = externalNotice.getLayout();
-        if (externalNotice.getWidth() < dp(48) || layout == null || layout.getLineCount() == 0
-                || layout.getLineEnd(layout.getLineCount() - 1) != externalNotice.getText().length()
-                || layout.getHeight() > externalNotice.getHeight()
-                        - externalNotice.getCompoundPaddingTop() - externalNotice.getCompoundPaddingBottom()) return false;
-        for (int line = 0; line < layout.getLineCount(); line++) {
-            if (layout.getEllipsisCount(line) != 0 || layout.getLineLeft(line) < -1f
-                    || layout.getLineRight(line) > layout.getWidth() + 1f) return false;
-        }
+        // The authorized direct action is icon-only; its full disclosure remains accessible.
+        // Require the entire enabled icon and current external state both before and after refresh.
+        if (lookupRunning || !externalActionAdvertised || !isBoundTo(boundId)
+                || !externalAvailable.getAsBoolean() || !calendar.isEnabled() || !calendar.isShown()
+                || !TextUtils.equals(calendar.getContentDescription(),
+                        getString(R.string.hg_profile_registration_manual_calendar))) return false;
+        int size = dp(TextDetailCell.TRAILING_ACTION_SIZE_DP);
         Rect visible = new Rect();
-        return externalNotice.getVisibility() == VISIBLE && externalNotice.getHeight() > 0
-                && externalNotice.getLocalVisibleRect(visible)
-                && visible.width() == externalNotice.getWidth() && visible.height() == externalNotice.getHeight();
+        return calendar.getVisibility() == VISIBLE && calendar.getWidth() == size
+                && calendar.getHeight() == size && calendar.getLocalVisibleRect(visible)
+                && visible.width() == calendar.getWidth() && visible.height() == calendar.getHeight();
     }
 
     public void setRegistrationLookupRunning(boolean running) {
@@ -260,7 +216,7 @@ public final class ProfileIdentityCell extends LinearLayout {
         if (colorsSet && primary == p && secondary == s && selector == r) return;
         colorsSet = true;
         primary = p; secondary = s; selector = r;
-        number.setTextColor(p); caption.setTextColor(s); externalNotice.setTextColor(s); calendar.setColorFilter(s);
+        number.setTextColor(p); caption.setTextColor(s); calendar.setColorFilter(s);
         copy.setBackground(Theme.createSelectorDrawable(r, 2));
         calendar.setBackground(Theme.createSelectorDrawable(r, 1));
         calendar.setPadding(0, 0, 0, 0);
