@@ -50,7 +50,7 @@ class ProfileActionAlignmentTest(unittest.TestCase):
         self.assertRegex(IDENTITY, r"LayoutParams cal = new LayoutParams\(dp\(TextDetailCell.TRAILING_ACTION_SIZE_DP\),\s*dp\(TextDetailCell.TRAILING_ACTION_SIZE_DP\)\)")
         self.assertIn("if (rtl) cal.leftMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP)", IDENTITY)
         self.assertIn("else cal.rightMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP)", IDENTITY)
-        self.assertRegex(IDENTITY, r"if \(!rtl\) addView\(copy, cp\);\s*addView\(calendar, cal\);\s*if \(rtl\) addView\(copy, cp\);")
+        self.assertRegex(IDENTITY, r"if \(!rtl\) addView\(column, cp\);\s*addView\(calendar, cal\);\s*if \(rtl\) addView\(column, cp\);")
         self.assertIn("setLayoutDirection(LAYOUT_DIRECTION_LTR)", IDENTITY)
         self.assertIn("setGravity(Gravity.CENTER_VERTICAL)", IDENTITY)
         self.assertIn("new LayoutParams(0, -2, 1f)", IDENTITY)
@@ -92,9 +92,11 @@ class ProfileActionAlignmentTest(unittest.TestCase):
         self.assertIn("calendar.setContentDescription(getString(R.string.hg_profile_registration))", IDENTITY)
         self.assertIn("calendar.setOnClickListener", IDENTITY)
         self.assertIn("copy.setOnClickListener", IDENTITY)
-        self.assertIn("manualAvailable.getAsBoolean()", IDENTITY)
+        self.assertIn("externalAvailable.getAsBoolean()", IDENTITY)
         self.assertIn("this.onUnavailable.accept(this)", IDENTITY)
-        self.assertIn("hg_profile_registration_manual_disclosure", PROFILE)
+        self.assertIn("cell.isExternalActionAdvertised()", PROFILE)
+        self.assertIn("externalNotice.setText", IDENTITY)
+        self.assertIn("column.addView(externalNotice, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))", IDENTITY)
         self.assertNotIn("sendRequest(", IDENTITY)
 
 
