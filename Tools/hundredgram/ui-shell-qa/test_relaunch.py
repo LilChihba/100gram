@@ -182,5 +182,39 @@ class MetadataFixtureTest(unittest.TestCase):
         self.assertEqual(len(set(smoke.artwork_cache_names())),2)
 
 
+    def test_metadata_relaunch_reseeds_same_local_user_after_real_sqlite_fixture(self):
+        import pathlib
+        import sqlite3
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560",avd="hg-ui-test"))
+        lab.uid="10234"
+        lab.prepared=True
+        lab.wait=Mock()
+        lab.seed_local_view=Mock()
+        def shell(*args):
+            if args[:2]==("stat","-c"):
+                return lab.uid
+            if args[:2]==("test","-f") or args[:2]==("test","-d"):
+                return "no"
+            return ""
+        lab.shell=Mock(side_effect=shell)
+        written=[]
+        def run(*args,**kwargs):
+            if args==("emu","avd","name"):
+                return b"hg-ui-test\nOK"
+            if args[0]=="pull":
+                with sqlite3.connect(args[2]) as db:
+                    db.execute("CREATE TABLE user_settings(uid INTEGER PRIMARY KEY, info BLOB, pinned INTEGER)")
+            if args[0]=="push" and args[-1]=="/data/local/tmp/hg-qa-cache.db":
+                with sqlite3.connect(args[1]) as db:
+                    written.extend(db.execute("SELECT uid,info,pinned FROM user_settings").fetchall())
+            return b""
+        lab.run=Mock(side_effect=run)
+        lab.seed_full_profile()
+        self.assertEqual(written,[(smoke.FIXTURE_ID,smoke.tl_full_fixture(rich=True),0)])
+        lab.seed_local_view.assert_called_once_with(full=True,user_id=smoke.FIXTURE_ID)
+        self.assertIn(unittest.mock.call("iptables","-C","OUTPUT","-m","owner","--uid-owner",lab.uid,"-j","REJECT"),lab.shell.call_args_list)
+        self.assertIn(unittest.mock.call("ip6tables","-C","OUTPUT","-m","owner","--uid-owner",lab.uid,"-j","REJECT"),lab.shell.call_args_list)
+
+
 if __name__ == "__main__":
     unittest.main()
