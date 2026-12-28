@@ -63,6 +63,33 @@ class RelaunchTest(unittest.TestCase):
         self.assertEqual(run.call_count,1)
 
 
+    @patch("smoke.sp.check_output")
+    def test_explicit_adb_offline_is_transport_error(self, run):
+        run.side_effect = sp.CalledProcessError(1, ["adb"], stderr=b"error: device offline")
+        with self.assertRaises(smoke.TransportError):
+            self.lab.run("shell","test")
+
+    @patch("smoke.sp.check_output")
+    def test_nontransport_adb_command_failure_remains_fatal_setup(self, run):
+        run.side_effect = sp.CalledProcessError(1, ["adb"], stderr=b"iptables: Bad rule")
+        with self.assertRaises(smoke.IsolationError):
+            self.lab.isolated_setup(lambda: self.lab.run("shell","iptables","-C"))
+
+    def test_count_only_actual_unique_clickable_hub_rows(self):
+        tree = ET.fromstring(f"""
+            <hierarchy>
+                <node package="{smoke.PKG}" content-desc="Плагины" clickable="true" enabled="true" bounds="[10,80][200,140]">
+                    <node package="{smoke.PKG}" text="Плагины" clickable="false" enabled="true" bounds="[20,80][100,140]"/>
+                </node>
+                <node package="{smoke.PKG}" content-desc="Внешний вид" clickable="true" enabled="true" bounds="[10,140][200,200]"/>
+            </hierarchy>
+        """)
+        self.assertEqual(self.lab.clickable_bounds("Плагины",tree),[(10,80,200,140)])
+        self.assertEqual(self.lab.clickable_bounds("Внешний вид",tree),[(10,140,200,200)])
+        ET.SubElement(tree,"node",{"package":smoke.PKG,"text":"Плагины","clickable":"true","enabled":"true","bounds":"[20,210][200,270]"})
+        self.assertEqual(len(self.lab.clickable_bounds("Плагины",tree)),2)
+
+
 class IndependentStagesTest(unittest.TestCase):
     def lab(self):
         lab = smoke.Lab(argparse.Namespace(serial="emulator-5560"))
