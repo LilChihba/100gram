@@ -40,7 +40,7 @@ for dpi in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
 for version in (26, 33):
     icon = ET.parse(src / f"res/mipmap-anydpi-v{version}/hundredgram_launcher.xml").getroot()
     assert icon.tag == "adaptive-icon"
-for bucket, title in (("values", "100gram Settings"), ("values-ru", "Настройки 100gram")):
+for bucket, title in (("values", "100Gram Settings"), ("values-ru", "Настройки 100Gram")):
     nav = {item.get("name"): item.text for item in
            ET.parse(src / f"res/{bucket}/ui_navigation.xml").getroot()}
     assert nav["HgNavModEntry"] == title and "HgNavModHint" not in nav
@@ -65,11 +65,23 @@ for bucket, appearance in (("values", "Appearance"), ("values-ru", "Внешни
         expected.add("hg_hub_name")
     assert set(hub_keys) == expected
     assert hub_keys["hg_hub_appearance"] == appearance
+    if bucket == "values":
+        assert hub_keys["hg_hub_name"] == "100Gram"
+assert 'context.getString(R.string.hg_hub_name)' in hub
+assert 'needShowAlert(getParentActivity().getString(R.string.hundredgram_app_name), ru' in routes[1]
+brand = ET.parse(src / "res/values/hundredgram_brand.xml").getroot().find("string")
+assert brand.get("name") == "hundredgram_app_name" and brand.get("translatable") == "false" and brand.text == "100Gram"
 for bucket in ("values", "values-ru"):
     strings = ET.parse(src / f"res/{bucket}/hg_plugins.xml").getroot()
     keys = [v.get("name") for v in strings]
     assert len(set(keys)) == len(keys)
     assert all(v.text for v in strings)
+    visible = {v.get("name"): v.text for v in strings}
+    for key in ("hg_entry", "hg_kicker", "hg_sample_source", "hg_format"):
+        assert "100Gram" in visible[key] and "100gram" not in visible[key] and "100GRAM" not in visible[key]
+    draft = {v.get("name"): v.text for v in ET.parse(src / f"res/{bucket}/hundredgram_drafts.xml").getroot()}
+    for key in ("HundredDraftTitle", "HundredDraftEmpty"):
+        assert "100Gram" in draft[key] and "100gram" not in draft[key]
     # The manager's copy is split between its original strings and the visual shell.
     localized = {item.get("name") for xml in (src / "res" / bucket).glob("*.xml")
                  for item in ET.parse(xml).getroot().findall("string")}

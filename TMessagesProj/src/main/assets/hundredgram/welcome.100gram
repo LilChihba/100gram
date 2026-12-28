@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "org.hundredgram.welcome",
   "version": 1,
-  "name": "Знакомство с 100gram",
+  "name": "Знакомство с 100Gram",
   "description": "Две подсказки, которые появляются в менеджере при включении плагина.",
   "capabilities": [
     "ui.card"

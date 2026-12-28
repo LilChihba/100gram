@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hg_entry">100gram · Плагины</string>
+    <string name="hg_entry">100Gram · Плагины</string>
     <string name="hg_settings_hint">Установка и управление локальными расширениями</string>
-    <string name="hg_kicker">100GRAM  /  МАСТЕРСКАЯ</string>
+    <string name="hg_kicker">100Gram  /  МАСТЕРСКАЯ</string>
     <string name="hg_title">Мастерская плагинов</string>
     <string name="hg_subtitle">Небольшие расширения на этом устройстве. Для мастерской не нужен аккаунт.</string>
     <string name="hg_import_title">Добавить плагин</string>
@@ -25,7 +25,7 @@
     <string name="hg_ready">Готово</string>
     <string name="hg_loading">Загрузка…</string>
     <string name="hg_file_source">Выбранный документ</string>
-    <string name="hg_sample_source">Встроен в 100gram</string>
+    <string name="hg_sample_source">Встроен в 100Gram</string>
     <string name="hg_url_title">Публичный файл на GitHub</string>
     <string name="hg_url_info">Вставь ссылку на публичный файл GitHub (/blob/) или raw.githubusercontent.com. Ссылка на коммит закрепит версию. Без авторизации, перенаправлений и параметров запроса.</string>
     <string name="hg_url_hint">https://github.com/…/blob/…</string>
@@ -41,7 +41,7 @@
     <string name="hg_untrusted">Отпечаток файла не подтверждает автора. Устанавливай только из источника, которому доверяешь.</string>
     <string name="hg_detail">О плагине</string>
     <string name="hg_remove_confirm">Удалить этот плагин и его локальные эффекты?</string>
-    <string name="hg_format">Только формат 100gram, до 64 КиБ. Python-скрипты и .plugin от exteraGram не поддерживаются.</string>
+    <string name="hg_format">Только формат 100Gram, до 64 КиБ. Python-скрипты и .plugin от exteraGram не поддерживаются.</string>
     <string name="hg_error_import">Не удалось открыть плагин. Проверь источник, формат и лимит 64 КиБ.</string>
     <string name="hg_error_url">Не удалось скачать файл. Проверь публичную ссылку GitHub и соединение.</string>
     <string name="hg_error_change">Изменения не сохранены. Проверь свободное место и версию: установить поверх можно только более новую.</string>

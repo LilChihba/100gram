@@ -2908,7 +2908,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
             if (!BuildVars.isHundredgramLoginConfigured()) {
                 boolean ru = "ru".equals(java.util.Locale.getDefault().getLanguage());
-                needShowAlert("100gram", ru
+                needShowAlert(getParentActivity().getString(R.string.hundredgram_app_name), ru
                     ? "Это сборка для проверки плагинов. Вход в Telegram не настроен: нужны собственные параметры API приложения. Номер телефона не отправлен."
                     : "This is a plugin test build. Telegram login is not configured. This app needs its own API credentials. Your phone number was not sent.");
                 return;

@@ -263,6 +263,13 @@ def main(apk):
     ru = strings("values-ru", split_files)
     check("HgNavModEntry" in default and "hg_hub_version" in ru, "split XML coverage missing")
     check(set(ru) <= set(default), "RU-only split key")
+    check(default.get("hundredgram_app_name") == "100Gram" and
+          default.get("hg_hub_name") == "100Gram" and
+          "hundredgram_app_name" not in ru and "hg_hub_name" not in ru,
+          "Invariant app and hub brand must be exactly 100Gram")
+    check(default.get("HgNavModEntry") == "100Gram Settings" and
+          ru.get("HgNavModEntry") == "Настройки 100Gram",
+          "Branded Settings entry must use the exact capital G")
     id_pattern = re.compile(r"[^:]+:string/(\S+) = (0x[0-9A-Fa-f]+)")
     ids = {key: int(value, 16) for key, value in id_pattern.findall((APP_BUILD / "stable-ids.txt").read_text())}
     check(set(default) <= set(ids), "100gram strings missing from generated stable ID namespace")
