@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_ui_title">Plugins</string>
+    <string name="plugin_ui_engine">Enable plugin system</string>
+    <string name="plugin_ui_about_title">About plugins</string>
+    <string name="plugin_ui_pause_help">Turning the switch off pauses cards and draft snippets. Installed plugins and their settings stay on this device. You can still manage files while paused.</string>
+    <string name="plugin_ui_manage_paused">Manage plugins</string>
+</resources>

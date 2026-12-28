@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hg_hub_version">Версия %1$s</string>
+    <string name="hg_hub_categories">Категории</string>
+    <string name="hg_hub_links">Ссылки</string>
+    <string name="hg_hub_ghost">Режим призрака</string>
+    <string name="hg_hub_spy">Шпион</string>
+    <string name="hg_hub_filters">Фильтры</string>
+    <string name="hg_hub_custom">Кастомизация</string>
+    <string name="hg_hub_plugins">Плагины</string>
+    <string name="hg_hub_source">Исходный код</string>
+    <string name="hg_hub_docs">Руководство по плагинам</string>
+    <string name="hg_hub_preview">Предпросмотр · нужен плагин</string>
+    <string name="hg_hub_preview_note">Здесь показан только вид раздела. Эти параметры недоступны и не меняют работу приложения.</string>
+    <string name="hg_hub_go_plugins">Открыть менеджер плагинов</string>
+    <string name="hg_hub_ghost_read">Читать при действиях</string>
+    <string name="hg_hub_ghost_queue">Использовать отложку</string>
+    <string name="hg_hub_ghost_silent">Отправлять без звука</string>
+    <string name="hg_hub_ghost_stories">Предлагать призрака для сторис</string>
+    <string name="hg_hub_spy_messages">Сообщения</string>
+    <string name="hg_hub_spy_deleted">Сохранять удалённые сообщения</string>
+    <string name="hg_hub_spy_edits">Сохранять историю правок</string>
+    <string name="hg_hub_spy_exclusions">Управление исключениями</string>
+    <string name="hg_hub_spy_media">Вложения</string>
+    <string name="hg_hub_spy_save_media">Сохранять вложения</string>
+    <string name="hg_hub_spy_folder">Папка вложений</string>
+    <string name="hg_hub_spy_storage">Лимит хранения</string>
+    <string name="hg_hub_spy_status">Статусы</string>
+    <string name="hg_hub_spy_read">Сохранять дату чтения</string>
+    <string name="hg_hub_spy_online">Сохранять последний онлайн</string>
+    <string name="hg_hub_no_filters">В этой сборке нет настроек фильтрации.</string>
+    <string name="hg_hub_custom_markers">Метки сообщений</string>
+    <string name="hg_hub_custom_edited">Метка правки</string>
+    <string name="hg_hub_custom_deleted">Метка удаления</string>
+    <string name="hg_hub_custom_colors">Цвета меток</string>
+    <string name="hg_hub_custom_nav">Навигация в приложении</string>
+    <string name="hg_hub_custom_pill">Pill Stack</string>
+    <string name="hg_hub_custom_gestures">Жесты</string>
+    <string name="hg_hub_custom_note">Здесь показаны примеры оформления навигации и жестов.</string>
+    <string name="hg_hub_custom_tools">Полезные функции</string>
+</resources>
