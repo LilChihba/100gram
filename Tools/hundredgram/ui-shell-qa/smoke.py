@@ -2,9 +2,12 @@
 """Offline UI check for a new, empty AOSP emulator. No service credentials or login paths."""
 import argparse
 import base64
+import contextlib
 import hashlib
 import pathlib
 import re
+import sqlite3
+import sys
 import struct
 import subprocess as sp
 import tempfile
@@ -19,20 +22,60 @@ def check(ok, msg):
     if not ok:
         raise RuntimeError(msg)
 
-def tl_user_fixture():
-    # Current constructor and flag convention are pinned in this checkout's TLRPC.java.
-    # Local-only render fixture: no auth key, data center, phone, access hash or session.
+FIXTURE_ID = 900000001
+FIXTURE_USERNAME = "hundredgram_ui_fixture"
+FIXTURE_TITLE = "Synthetic metadata title"
+FIXTURE_ARTIST = "Synthetic metadata artist"
+
+
+def constructor(name):
+    # Derive constructor IDs from the pinned TL schema, rather than a stale layer.
     src = (ROOT / "TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java").read_text()
-    m = re.search(r'class TL_user extends User\s*\{\s*public static final int constructor = 0x([\dA-Fa-f]+);', src)
-    check(m, "Cannot identify test User schema")
-    name = b"UI Fixture"
-    body = bytes([len(name)]) + name
-    body += b"\0" * (-len(body) % 4)
-    data = struct.pack("<IIIq", int(m[1], 16), (1 << 10) | (1 << 1), 0, 900000001) + body
+    m = re.search(r'class ' + re.escape(name) + r' extends \w+\s*\{\s*public static final int constructor = 0x([\dA-Fa-f]+);', src)
+    check(m, "Cannot identify test schema: " + name)
+    return int(m[1], 16)
+
+
+def tl_bytes(value):
+    b = value.encode("utf-8") if isinstance(value, str) else value
+    check(len(b) < 254, "Only short TL fixture fields are supported")
+    v = bytes([len(b)]) + b
+    return v + b"\0" * (-len(v) % 4)
+
+
+def tl_user_fixture():
+    # Local-only render fixture: no auth key, data center, phone, access hash or session.
+    data = struct.pack("<IIIq", constructor("TL_user"), (1 << 10) | (1 << 1) | (1 << 3), 0, FIXTURE_ID)
+    data += tl_bytes("UI Fixture") + tl_bytes(FIXTURE_USERNAME)
     root = ET.Element("map")
     ET.SubElement(root, "string", name="user").text = base64.b64encode(data).decode("ascii")
     ET.SubElement(root, "boolean", name="syncContacts", value="false")
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def tl_full_fixture():
+    """Only public-model metadata, no audio bytes, remote reference, auth or playable asset."""
+    b = struct.pack("<IIIqII", constructor("TL_userFull"), 0, 1 << 21, FIXTURE_ID,
+                    constructor("TL_peerSettings"), 1 << 15)
+    b += tl_bytes("04.2022")
+    b += struct.pack("<III", constructor("TL_peerNotifySettings"), 0, 0)
+    # Document flags zero: neither thumbnails nor video covers. No real size, date, hash,
+    # DC or file reference; cannot identify an external document. Synthetic ID is local only.
+    b += struct.pack("<IIqq", constructor("TL_document"), 0, 900000002, 0)
+    b += tl_bytes(b"") + struct.pack("<I", 0) + tl_bytes("audio/mpeg")
+    b += struct.pack("<qIII", 0, 0, 0x1cb5c415, 1)
+    b += struct.pack("<III", constructor("TL_documentAttributeAudio"), 3, 0)
+    return b + tl_bytes(FIXTURE_TITLE) + tl_bytes(FIXTURE_ARTIST)
+
+
+class TransportError(RuntimeError):
+    """The specific disposable emulator became unreachable, not a UI assertion."""
+
+
+
+class IsolationError(RuntimeError):
+    """Do not continue with other scenarios after unverified setup/reset."""
+
 
 class Lab:
     def __init__(self, a):
@@ -63,7 +106,10 @@ class Lab:
             if dump.returncode == 0 and "dumped to:" in message:
                 return ET.fromstring(self.run("exec-out","cat",path))
             # Do not retry malformed XML, transport errors or failed element assertions.
-            raise RuntimeError("Unexpected UIAutomator response, exit %s" % dump.returncode)
+            err = RuntimeError("Unexpected UIAutomator response, exit %s" % dump.returncode)
+            if dump.returncode != 0 and not self.device_reachable():
+                raise TransportError("UIAutomator lost the isolated emulator") from err
+            raise err
         # Expose only booleans. Never print dumps, crash logs, identifiers or preference data.
         def probe(*args):
             return sp.run(self.adb+list(args), stdout=sp.PIPE, stderr=sp.STDOUT, timeout=12).stdout.decode(errors="replace")
@@ -73,6 +119,12 @@ class Lab:
         crash = ("Process: "+PKG+",") in probe("logcat","-b","crash","-d","-t","120")
         raise RuntimeError("No current UI root after five fresh attempts (alive=%s, app_has_focus=%s, app_crash_recorded=%s)" %
                            (alive,focused,crash))
+
+    def device_reachable(self):
+        try:
+            return self.run("get-state", timeout=8).strip() == b"device"
+        except (sp.SubprocessError, OSError):
+            return False
 
     def nodes(self, regex, root=None):
         pat = re.compile(regex, re.I)
@@ -188,6 +240,41 @@ class Lab:
         self.shell("restorecon","-R",pref)
         self.start()
 
+    def seed_full_profile(self):
+        # Wait for the app itself to create its real database, on this exclusively synthetic
+        # AVD. Then mutate exactly one local TL user_settings row while it is stopped.
+        # This does not read or copy any real account or connected-device database.
+        self.wait(self.TAB_NAMES[0], bottom=True)
+        check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
+              "Refusing metadata fixture outside the prepared disposable AVD")
+        for table in ("iptables","ip6tables"):
+            self.shell(table,"-C","OUTPUT","-m","owner","--uid-owner",self.uid,"-j","REJECT")
+        self.shell("am", "force-stop", PKG)
+        path = "/data/user/0/" + PKG + "/files/cache4.db"
+        uid = self.shell("stat", "-c", "%u", path)
+        check(uid == self.uid, "Synthetic cache database owner differs from lab package")
+        with tempfile.TemporaryDirectory() as tmp:
+            local = pathlib.Path(tmp) / "cache4.db"
+            self.run("pull", path, str(local))
+            has_wal = self.shell("test","-f",path+"-wal","&&","echo","yes","||","echo","no") == "yes"
+            if has_wal:
+                self.run("pull", path + "-wal", str(local) + "-wal")
+            with contextlib.closing(sqlite3.connect(local)) as db:
+                db.execute("INSERT OR REPLACE INTO user_settings(uid,info,pinned) VALUES(?,?,0)",
+                           (FIXTURE_ID, tl_full_fixture()))
+                db.commit()
+                checkpoint = db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                check(checkpoint is not None and checkpoint[0] == 0, "Synthetic DB checkpoint failed")
+                check(db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] == "delete",
+                      "Synthetic DB remains in WAL mode")
+            self.run("push", str(local), "/data/local/tmp/hg-qa-cache.db")
+        self.shell("cp", "/data/local/tmp/hg-qa-cache.db", path)
+        self.shell("chown", uid + ":" + uid, path)
+        self.shell("chmod", "600", path)
+        self.shell("restorecon", path)
+        self.shell("rm", "-f", path + "-wal", path + "-shm", "/data/local/tmp/hg-qa-cache.db")
+        self.start()
+
     def fixture_settings(self, language="en", custom=False):
         # App-owned testing AVD only. Replace these generated preference maps without reading
         # any pre-existing values. Never run on an authenticated installation.
@@ -238,9 +325,18 @@ class Lab:
         return sum(max(abs(v-c) for v in pix)<=tolerance for pix in points)/max(len(points),1)
 
     def visit_hub(self):
-        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.tap(self.TAB_NAMES[1],bottom=True)
         self.tap("100gram")
-        self.wait(r"Categories|Категории")
+        self.wait(self.APPEARANCE)
+
+    def verify_graphite(self, name, *, expect=True):
+        time.sleep(1)
+        self.capture(name)
+        points = self.sample((.04,.10,.96,.87))
+        graphite = self.gray_ratio(points,24,4) + self.gray_ratio(points,35,4)
+        print(name, "graphite canvas/card share %.3f" % graphite, flush=True)
+        check(graphite > .35 if expect else graphite < .30,
+              name + (" did not use neutral graphite surfaces" if expect else " unexpectedly uses default graphite"))
 
     def fresh(self, *, signed=False, language="en", dark=False, custom=False, large=False):
         # Only the app installed by prepare(), on the very same isolated, disposable AVD.
@@ -266,6 +362,18 @@ class Lab:
         time.sleep(1)
         self.capture("chats-light")
         check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,7)<.2, "Light Chats canvas unexpectedly graphite")
+        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.wait(r"UI Fixture(?:[, ].*)?")
+        self.verify_graphite("profile-light",expect=False)
+        self.tap(self.TAB_NAMES[1],bottom=True)
+        self.wait("100gram")
+        self.verify_graphite("settings-light",expect=False)
+        self.tap("100gram")
+        self.wait(self.APPEARANCE)
+        self.verify_graphite("hub-light",expect=False)
+        self.seek(self.PLUGINS)
+        self.plugin_switch(True)
+        self.verify_graphite("plugins-light",expect=False)
 
     def dark(self):
         self.wait(self.TAB_NAMES[0],bottom=True)
@@ -277,30 +385,52 @@ class Lab:
         vw,vh = self.viewport[2:]
         pill = self.sample((rect[0]/vw,rect[1]/vh,rect[2]/vw,rect[3]/vh))
         check(self.gray_ratio(pill,35,8)>.16, "Bottom pill did not retain the raised graphite surface")
-        self.visit_hub()
-        self.capture("hub-dark")
+        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.wait(r"UI Fixture(?:[, ].*)?")
+        self.verify_graphite("profile-dark")
+        self.tap(self.TAB_NAMES[1],bottom=True)
+        self.wait("100gram")
+        self.verify_graphite("settings-dark")
+        self.tap("100gram")
+        self.wait(self.APPEARANCE)
+        self.verify_graphite("hub-dark")
+        self.seek(self.PLUGINS)
+        self.plugin_switch(True)
+        self.verify_graphite("plugins-dark")
 
     def custom(self):
         self.wait(self.TAB_NAMES[0],bottom=True)
         time.sleep(1)
         self.capture("chats-custom")
         check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,5)<.5, "Explicit accent is being replaced by default graphite")
+        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.wait(r"UI Fixture(?:[, ].*)?")
+        self.verify_graphite("profile-custom",expect=False)
+        self.tap(self.TAB_NAMES[1],bottom=True)
+        self.wait("100gram")
+        self.verify_graphite("settings-custom",expect=False)
+        self.tap("100gram")
+        self.wait(self.APPEARANCE)
+        self.verify_graphite("hub-custom",expect=False)
+        self.seek(self.PLUGINS)
+        self.plugin_switch(True)
+        self.verify_graphite("plugins-custom",expect=False)
 
     def russian(self):
         self.wait(r"Чаты",bottom=True)
+        self.wait(r"Настройки",bottom=True)
+        self.wait(r"Профиль",bottom=True)
         self.visit_hub()
-        self.wait("Категории")
+        self.wait("Плагины")
+        self.wait("Внешний вид")
         self.capture("hub-large")
-        self.seek(self.GHOST)
-        self.wait(r"Предпросмотр · нужен плагин")
-        self.wait(r"Читать при действиях")
-        self.back()
-        self.wait("Категории")
+        self.hub(deep=True)
 
     def arabic(self):
         chats = self.wait(self.TAB_NAMES[0],bottom=True)[0]
-        profile = self.wait(self.TAB_NAMES[3],bottom=True)[0]
-        check(chats[0] > profile[0], "RTL tabs failed to mirror their order")
+        settings = self.wait(self.TAB_NAMES[1],bottom=True)[0]
+        profile = self.wait(self.TAB_NAMES[2],bottom=True)[0]
+        check(chats[0] > settings[0] > profile[0], "RTL tabs failed to mirror their order")
         self.visit_hub()
         self.capture("hub-rtl")
         backs = [n for n in self.screen().iter("node") if n.get("class")=="android.widget.ImageButton"
@@ -308,27 +438,14 @@ class Lab:
         check(any(int(re.findall(r"\d+",b.get("bounds",""))[0]) > self.viewport[2]//2 for b in backs),
               "RTL navigation prefix/back button did not mirror")
 
-    def category(self, title, example):
-        self.seek(title)
-        self.wait(r"Preview · plugin required|Предпросмотр · нужен плагин")
-        self.wait(example)
-        tree = self.screen()
-        for n in tree.iter("node"):
-            check(n.get("checkable") != "true" and n.get("class") not in
-                  ("android.widget.Switch","android.widget.SeekBar","android.widget.ToggleButton"),
-                  "An unavailable preview masquerades as an operable control")
-        for _,n in self.nodes(example, tree):
-            check(n.get("clickable") != "true" and n.get("checkable") != "true",
-                  "Placeholder unexpectedly actionable")
-        if title == self.GHOST:
-            self.capture("ghost")
-        self.back()
-        self.wait(r"Categories|Категории")
-
-    GHOST = r"Ghost mode|Режим призрака"
     ENGINE = r"Enable plugin system|Включить систему плагинов"
     FILE = r"Choose a file|Выбрать файл"
-    TAB_NAMES = (r"Chats|Чаты",r"Feed|Лента",r"Settings|Настройки",r"Profile|Профиль")
+    TAB_NAMES = (r"Chats|Чаты",r"Settings|Настройки",r"Profile|Профиль")
+    PLUGINS = r"Plugins|Плагины"
+    APPEARANCE = r"Appearance|Внешний вид"
+    FORBIDDEN = (r"(?s).*(?:ghost mode|режим призрака|\bspy\b|шпион|\bfilters\b|фильтры|"
+                 r"\bcustomization\b|кастомизация|github|https?://|telegram channel|телеграм-канал).*")
+    FEED = r"Feed|Лента|No feed plugin|Нет плагина ленты"
     def plugin_switch(self, checked):
         _,row = self.wait(self.ENGINE)
         check(row.get("class") == "android.widget.Switch" and row.get("checkable") == "true"
@@ -372,30 +489,48 @@ class Lab:
         self.tap(self.ENGINE)
         self.plugin_switch(False)
         self.back()
-        self.wait(r"Categories|Категории")
+        self.wait(self.APPEARANCE)
         self.seek(r"Plugins|Плагины")
         self.plugin_switch(False)
         self.tap(self.ENGINE)
         self.plugin_switch(True)
         self.seek(r"Disable|Выключить")  # Still enabled after global pause; restore it to disabled.
         self.back()
-        self.wait(r"Categories|Категории")
+        self.wait(self.APPEARANCE)
         print("PASS master switch accessibility, persisted global pause, URL review dialog, SAF file import, explicit item enable, round trip")
 
     def hub(self, deep=False):
-        self.wait(r"Categories|Категории")
+        self.wait(self.APPEARANCE)
         version = re.search(r"(?m)^\s*versionName=(.+?)\s*$", self.shell("dumpsys","package",PKG))
         check(version, "Package manager did not report a real version")
         self.wait(r"(?:Version|Версия) "+re.escape(version[1]))
-        for title, example in (
-            (self.GHOST, r"Mark as read on interaction|Читать при действиях"),
-            (r"Spy|Шпион", r"Save deleted messages|Сохранять удалённые сообщения"),
-            (r"Filters|Фильтры", r"There are no filter controls in this build\.|В этой сборке нет настроек фильтрации\."),
-            (r"Customization|Кастомизация", r"Edit marker|Метка правки")):
-            if deep:
-                self.category(title, example)
-            else:
-                self.wait(title)
+        tree = self.screen()
+        plugins = self.nodes(self.PLUGINS,tree)
+        appearance = self.nodes(self.APPEARANCE,tree)
+        check(len(plugins)==1 and len(appearance)==1 and plugins[0][0][1] < appearance[0][0][1],
+              "Hub must have exactly the Plugins and Appearance rows in order")
+        check(not self.nodes(self.FORBIDDEN,tree), "Legacy hub links/categories are still exposed")
+        if deep:
+            # Search the small hub for any legacy section hidden below the fold.
+            self.swipe()
+            check(not self.nodes(self.FORBIDDEN), "Legacy hub content remains below the fold")
+            self.seek(self.APPEARANCE)
+            limit = time.monotonic() + 17
+            while time.monotonic() < limit:
+                current = self.screen()
+                if self.nodes(self.APPEARANCE,current) and not self.nodes(self.PLUGINS,current):
+                    break
+                time.sleep(.4)
+            self.capture("appearance")
+            tree = self.screen()
+            check(not self.nodes(self.PLUGINS,tree), "Appearance did not open a separate page")
+            for n in tree.iter("node"):
+                check(n.get("checkable") != "true" and n.get("class") not in
+                      ("android.widget.Switch","android.widget.SeekBar","android.widget.ToggleButton"),
+                      "Appearance unexpectedly offers settings not implemented in this build")
+            self.back()
+            self.wait(self.PLUGINS)
+            self.wait(self.APPEARANCE)
 
     def nav(self):
         labels = self.TAB_NAMES
@@ -409,55 +544,113 @@ class Lab:
             check(rect[1] > self.viewport[3] * .6 and rect[3] < self.viewport[3], "Tab hidden by system bar or not in bottom pill")
             rects.append(rect)
         centers = [(r[0]+r[2])//2 for r in rects]
-        check(centers == sorted(centers) and len(set(centers)) == 4, "Incorrect visible bottom tab order")
+        check(centers == sorted(centers) and len(set(centers)) == 3, "Incorrect visible bottom tab order")
+        check(not self.nodes(self.FEED,tree), "Removed Feed tab is still exposed")
         self.capture("tabs")
-        self.tap(labels[1], bottom=True)
-        self.wait(r"No feed plugin|Нет плагина ленты")
-        _,selected = self.wait(labels[1],bottom=True)
-        check(selected.get("selected")=="true", "The selected Feed tab was not exposed to accessibility")
-        self.capture("feed")
-        self.tap(labels[3], bottom=True)
-        self.wait(r"UI Fixture(?:[, ].*)?")
         self.tap(labels[2], bottom=True)
+        self.wait(r"UI Fixture(?:[, ].*)?")
+        _,selected = self.wait(labels[2],bottom=True)
+        check(selected.get("selected")=="true", "The selected Profile tab was not exposed to accessibility")
+        self.tap(labels[1], bottom=True)
         self.tap("100gram")
-        self.hub()
+        self.hub(deep=True)
+        self.capture("hub")
         self.back()
         self.wait(r"100gram")
         self.tap(labels[0], bottom=True)
-        print("PASS four accessibility-labelled tabs, expected order/bounds, empty Feed, synthetic profile, Settings and Android Back")
+        print("PASS three accessibility-labelled tabs, expected order/bounds, no Feed, synthetic profile, Settings and Android Back")
+
+    def no_prelogin_entry(self):
+        tree = self.screen()
+        parents = {child:parent for parent in tree.iter() for child in parent}
+        for _,n in self.nodes(r"(?s).*(?:100gram|plugin(?:s| manager)?|плагин(?:ы|ов)?).*",tree):
+            while n is not None:
+                check(n.get("clickable") != "true", "Signed-out screen exposes a 100gram/plugin action")
+                n = parents.get(n)
 
     def onboarding(self):
-        self.wait(r"100gram(?:\s*·.*)?|100gram.*plugins|start messaging")
+        self.wait(r"Start messaging|Начать общение")
+        self.no_prelogin_entry()
         self.capture("onboarding")
-        self.tap("100gram")
-        self.wait(r"Categories|Категории")
-        self.capture("hub")
-        self.hub(deep=True)
-        self.back()
-        self.wait("100gram")
+        self.tap(r"Start messaging|Начать общение")
+        self.wait(r"Your phone(?: number)?|Phone number|Ваш номер телефона|Номер телефона")
+        self.no_prelogin_entry()
+        self.capture("phone")
+        # No phone digits, submission, QR scanning, authentication or signup.
+        print("PASS no mod/plugin controls on real onboarding and phone-number entry")
 
     def plugins(self):
-        self.tap("100gram")
-        self.wait(r"Categories|Категории")
+        self.visit_hub()
         self.plugin_flow()
 
+    CALENDAR = r"Registration date|Дата регистрации"
+    COPY_ID = r"(?s).*(?:Copy Telegram ID:|Скопировать Telegram ID:)\s*"+str(FIXTURE_ID)
+
+    def profile(self, metadata=False):
+        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.wait(r"UI Fixture(?:[, ].*)?")
+        self.wait(r"(?s).*\b"+re.escape(FIXTURE_USERNAME)+r"\b.*")
+        rect,node = self.wait(self.COPY_ID,enabled=True)
+        check(node.get("clickable")=="true", "Numeric Telegram ID has no accessible copy action")
+        self.tap(self.COPY_ID)
+        self.wait(self.CALENDAR,enabled=True)
+        if metadata:
+            # One accessible metadata banner, not a second playback action or fake album.
+            music = r"(?s).*"+re.escape(FIXTURE_TITLE)+r".*"+re.escape(FIXTURE_ARTIST)+r".*"
+            self.wait(music)
+            check(len(self.nodes(music))==1, "Duplicate synthetic profile music banners")
+            self.capture("profile-music")
+        else:
+            check(not self.nodes(r"(?s).*(?:Profile music|Synthetic metadata title|Музыка в профиле).*"),
+                  "Empty profile has phantom saved music metadata")
+            self.capture("profile-empty")
+        self.tap(self.CALENDAR)
+        if metadata:
+            self.wait(r"(?s).*(?:Apr(?:il)?|апрел).*2022.*")
+        else:
+            self.wait(r"Registration date unavailable|Дата регистрации недоступна")
+        self.capture("profile-date" if metadata else "profile-date-unavailable")
+        self.tap(r"OK|ОК")
+        self.wait(self.CALENDAR)
+
+    def profile_metadata(self):
+        self.seed_full_profile()
+        self.profile(metadata=True)
+
+    def isolated_setup(self, setup, **kwargs):
+        try:
+            setup(**kwargs)
+        except (RuntimeError, ET.ParseError, sp.SubprocessError) as err:
+            if isinstance(err,sp.SubprocessError) and not self.device_reachable():
+                raise TransportError("ADB interrupted during isolated setup") from err
+            raise IsolationError(str(err)) from err
+
     def run_tests(self):
-        self.prepare()  # Hard precondition: never continue after missing egress isolation.
+        self.isolated_setup(self.prepare)  # Hard precondition: never continue after missing egress isolation.
         stages = (
-            ("entry",{},self.onboarding), ("manager",{},self.plugins),
+            ("entry",{},self.onboarding), ("manager",dict(signed=True),self.plugins),
             ("navigation",dict(signed=True),self.nav), ("light",dict(signed=True),self.light),
             ("dark",dict(signed=True,dark=True),self.dark),
             ("accent",dict(signed=True,dark=True,custom=True),self.custom),
             ("large-ru",dict(signed=True,language="ru",large=True),self.russian),
             ("rtl-ar",dict(signed=True,language="ar"),self.arabic),
+            ("profile-empty",dict(signed=True),self.profile),
+            ("profile-metadata",dict(signed=True,dark=True),self.profile_metadata),
         )
+        chosen = getattr(self.a, "stage", None)
         failures = []
         for label,options,exercise in stages:
-            self.fresh(**options)  # Reset/isolation failure is fatal, not an ordinary scenario failure.
+            if chosen and label != chosen:
+                continue
+            self.isolated_setup(self.fresh, **options)  # Reset/isolation failure is fatal.
             try:
                 exercise()
                 print("PASS isolated scenario:",label,flush=True)
+            except TransportError:
+                raise
             except (RuntimeError, ET.ParseError, sp.SubprocessError) as err:
+                if isinstance(err,sp.SubprocessError) and not self.device_reachable():
+                    raise TransportError("ADB lost the isolated emulator") from err
                 failures.append(label)
                 print("FAIL isolated scenario:",label,type(err).__name__,str(err),flush=True)
                 # Capture only inside this app on the synthetic AVD (e.g. skip an open system picker).
@@ -473,4 +666,20 @@ if __name__ == "__main__":
     p.add_argument("--avd",required=True)
     p.add_argument("--apk",required=True,type=pathlib.Path)
     p.add_argument("--out",required=True,type=pathlib.Path)
-    Lab(p.parse_args()).run_tests()
+    p.add_argument("--stage",choices=("entry","manager","navigation","light","dark","accent","large-ru","rtl-ar","profile-empty","profile-metadata"))
+    lab = Lab(p.parse_args())
+    try:
+        lab.run_tests()
+    except TransportError as err:
+        print("EMULATOR_TRANSPORT_LOST:", err, file=sys.stderr)
+        sys.exit(86)
+    except IsolationError as err:
+        print("FATAL_ISOLATION_SETUP:", err, file=sys.stderr)
+        sys.exit(90)
+    except sp.SubprocessError:
+        # Prepare/fresh may fail only on transport. Do not retry failed assertions
+        # or successful adb commands that reveal an isolation violation.
+        if not lab.device_reachable():
+            print("EMULATOR_TRANSPORT_LOST: ADB command interrupted", file=sys.stderr)
+            sys.exit(86)
+        raise

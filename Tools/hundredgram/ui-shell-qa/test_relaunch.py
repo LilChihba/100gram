@@ -25,12 +25,22 @@ class RelaunchTest(unittest.TestCase):
         read.assert_called_once_with("exec-out","cat",run.call_args_list[1].args[0][-1])
         delay.assert_called_once()
 
+    @patch.object(smoke.Lab,"device_reachable",return_value=False)
     @patch.object(smoke.Lab,"run")
     @patch("smoke.sp.run", return_value=sp.CompletedProcess([],1,b"device offline"))
-    def test_no_retry_or_xml_on_transport_error(self, run, read):
-        with self.assertRaisesRegex(RuntimeError,"Unexpected UIAutomator response"):
+    def test_no_retry_or_xml_on_transport_error(self, run, read, reachable):
+        with self.assertRaisesRegex(smoke.TransportError,"UIAutomator lost the isolated emulator"):
             self.lab.screen()
         self.assertEqual(run.call_count,1)
+        read.assert_not_called()
+
+    @patch.object(smoke.Lab,"device_reachable",return_value=True)
+    @patch.object(smoke.Lab,"run")
+    @patch("smoke.sp.run", return_value=sp.CompletedProcess([],1,b"unexpected failure"))
+    def test_dump_failure_with_live_device_is_not_transport(self, run, read, reachable):
+        with self.assertRaisesRegex(RuntimeError,"Unexpected UIAutomator response") as err:
+            self.lab.screen()
+        self.assertNotIsInstance(err.exception, smoke.TransportError)
         read.assert_not_called()
 
     @patch("smoke.time.sleep")
@@ -56,7 +66,7 @@ class RelaunchTest(unittest.TestCase):
 class IndependentStagesTest(unittest.TestCase):
     def lab(self):
         lab = smoke.Lab(argparse.Namespace(serial="emulator-5560"))
-        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic"):
+        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata"):
             setattr(lab,method,Mock())
         return lab
 
@@ -65,17 +75,56 @@ class IndependentStagesTest(unittest.TestCase):
         lab.plugins.side_effect = RuntimeError("no import affordance")
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError,"Failed isolated UI scenarios: manager"):
             lab.run_tests()
-        self.assertEqual(lab.fresh.call_count,8)
+        self.assertEqual(lab.fresh.call_count,10)
         lab.arabic.assert_called_once()
+        lab.profile_metadata.assert_called_once()
         lab.capture.assert_called_once_with("diagnostic-manager")
 
     def test_failed_reset_or_firewall_check_stops_all_work(self):
         lab = self.lab()
         lab.fresh.side_effect = RuntimeError("cannot assure isolation")
-        with self.assertRaisesRegex(RuntimeError,"cannot assure isolation"):
+        with self.assertRaisesRegex(smoke.IsolationError,"cannot assure isolation"):
             lab.run_tests()
         lab.onboarding.assert_not_called()
         lab.capture.assert_not_called()
+
+
+    def test_stage_selection_only_runs_requested_scenario(self):
+        lab = self.lab()
+        lab.a.stage = "profile-metadata"
+        with contextlib.redirect_stdout(io.StringIO()):
+            lab.run_tests()
+        lab.fresh.assert_called_once_with(signed=True,dark=True)
+        lab.profile_metadata.assert_called_once()
+        lab.nav.assert_not_called()
+
+    def test_transport_loss_is_distinct_from_app_assertion(self):
+        lab = self.lab()
+        lab.a.stage = "manager"
+        lab.plugins.side_effect = smoke.TransportError("disconnected")
+        with self.assertRaises(smoke.TransportError):
+            lab.run_tests()
+        lab.capture.assert_not_called()
+
+
+class MetadataFixtureTest(unittest.TestCase):
+    def test_local_fixture_has_public_metadata_only(self):
+        import base64
+        import struct
+        root = ET.fromstring(smoke.tl_user_fixture())
+        data = base64.b64decode(root.find("./string").text)
+        self.assertEqual(struct.unpack_from("<IIIq",data),
+                         (smoke.constructor("TL_user"), (1<<10)|(1<<1)|(1<<3), 0, smoke.FIXTURE_ID))
+        self.assertIn(smoke.FIXTURE_USERNAME.encode(),data)
+        blob = smoke.tl_full_fixture()
+        self.assertEqual(struct.unpack_from("<IIIqII",blob),
+                         (smoke.constructor("TL_userFull"),0,1<<21,smoke.FIXTURE_ID,
+                          smoke.constructor("TL_peerSettings"),1<<15))
+        self.assertIn(smoke.tl_bytes("04.2022"),blob)
+        self.assertIn(smoke.tl_bytes(smoke.FIXTURE_TITLE),blob)
+        self.assertIn(smoke.tl_bytes(smoke.FIXTURE_ARTIST),blob)
+        self.assertIn(struct.pack("<IIqq",smoke.constructor("TL_document"),0,900000002,0),blob)
+        self.assertLess(len(blob),512)
 
 
 if __name__ == "__main__":
