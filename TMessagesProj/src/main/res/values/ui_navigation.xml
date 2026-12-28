@@ -4,6 +4,5 @@
     <string name="HgNavContacts">Contacts</string>
     <string name="HgNavSettings">Settings</string>
     <string name="HgNavProfile">Profile</string>
-    <string name="HgNavModEntry">100gram</string>
-    <string name="HgNavModHint">Interface and plugins</string>
+    <string name="HgNavModEntry">100gram Settings</string>
 </resources>

@@ -25,7 +25,24 @@ for route in routes[:2]:
         "pluginsEntry", "pluginsFooter", "applyPluginFooterInsets", "introRoot"))
 assert "fragmentView = scrollView;" in routes[0]
 assert "presentSettingFragment(new HundredGramSettingsActivity())" in routes[2]
-assert "R.drawable.hg_plugin_mark" in routes[2]
+assert re.search(r"SettingCell\.Factory\.of\(10001, 0, 0, R\.mipmap\.hundredgram_launcher,\s*getString\(R\.string\.HgNavModEntry\)\)\)", routes[2])
+assert "HgNavModHint" not in routes[2]
+assert "dp(icon == R.mipmap.hundredgram_launcher ? 28 : 24)" in routes[2]
+assert "iconView.setLayoutParams(iconParams)" in routes[2]
+assert "ImageView.ScaleType.FIT_CENTER" in routes[2]
+# The settings icon must be the same drawable as the standalone launcher's own icon;
+# both modern adaptive variants and the original legacy vector stay untouched.
+for variant in ("afatDebug", "afatStandalone"):
+    app = ET.parse(root / f"TMessagesProj_AppStandalone/src/{variant}/AndroidManifest.xml").getroot().find("application")
+    assert app.get(ns + "icon") == "@mipmap/hundredgram_launcher"
+for qualifier, tag in (("mipmap-anydpi", "vector"), ("mipmap-anydpi-v26", "adaptive-icon"),
+                       ("mipmap-anydpi-v33", "adaptive-icon")):
+    icon = ET.parse(src / f"res/{qualifier}/hundredgram_launcher.xml").getroot()
+    assert icon.tag == tag
+for bucket, title in (("values", "100gram Settings"), ("values-ru", "Настройки 100gram")):
+    nav = {item.get("name"): item.text for item in
+           ET.parse(src / f"res/{bucket}/ui_navigation.xml").getroot()}
+    assert nav["HgNavModEntry"] == title and "HgNavModHint" not in nav
 assert routes[2].index("SettingCell.Factory.of(10001") < routes[2].index("accountNumbers.clear()")
 hub = (ui / "HundredGramSettingsActivity.java").read_text()
 assert "PluginManagerActivity.open(getParentActivity())" in hub
