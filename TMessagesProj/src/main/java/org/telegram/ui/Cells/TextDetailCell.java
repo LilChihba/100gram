@@ -40,6 +40,10 @@ import org.telegram.ui.Components.spoilers.SpoilersTextView;
 
 public class TextDetailCell extends FrameLayout implements Theme.Colorable {
 
+    // Shared with the profile identity row so native QR and calendar use the same end slot.
+    static final int TRAILING_ACTION_SIZE_DP = 48;
+    static final int TRAILING_ACTION_END_INSET_DP = 12;
+
     public final SpoilersTextView textView;
     public final LinkSpanDrawable.LinksTextView valueTextView;
     public final LinkSpanDrawable.LinksTextView rightValueTextView;
@@ -166,7 +170,8 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         imageView = new ImageView(context);
         imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         imageView.setScaleType(ImageView.ScaleType.CENTER);
-        addView(imageView, LayoutHelper.createFrameRelatively(48, 48, Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+        addView(imageView, LayoutHelper.createFrameRelatively(TRAILING_ACTION_SIZE_DP, TRAILING_ACTION_SIZE_DP,
+                Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, TRAILING_ACTION_END_INSET_DP, 0));
     }
 
     protected int processColor(int color) {
@@ -223,10 +228,12 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
             imageView.setBackground(null);
             imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         } else {
-            ThemeBind.selectorBackground(imageView, Theme.createSimpleSelectorCircleDrawable(dp(48), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector, resourcesProvider)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+            ThemeBind.selectorBackground(imageView, Theme.createSimpleSelectorCircleDrawable(dp(TRAILING_ACTION_SIZE_DP), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector, resourcesProvider)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
             imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         }
-        int margin = dp(23) + (drawable == null ? 0 : dp(48));
+        // The drawable and hit slot share a geometric center, regardless of background/style padding.
+        imageView.setPadding(0, 0, 0, 0);
+        int margin = dp(23) + (drawable == null ? 0 : dp(TRAILING_ACTION_SIZE_DP));
         if (LocaleController.isRTL) {
             ((MarginLayoutParams) textView.getLayoutParams()).leftMargin = margin;
         } else {
