@@ -1,0 +1,9 @@
+# Offline UI acceptance lab
+
+This suite builds the real standalone app in x86_64 debug/Plugin Lab mode, with no Telegram or Firebase app configuration and a fresh runner debug signature. It never authenticates, sends an SMS, changes a phone or publishes an APK. Host contracts remain separate and do not count as device coverage.
+
+A disposable AOSP 33 emulator is started by the workflow. The Python runner rejects physical devices, the wrong AVD, unprivileged images and any device with the app already installed. Mobile data and Wi-Fi are disabled. After installation, egress from the app UID is blocked in **both** IP stacks before opening the app. A tiny generated name/ID (not a session, auth key, data center or phone number) lets the stock launcher render the signed-in-style local shell. Nothing enabling a synthetic user is compiled into the product.
+
+Implemented checks: clean onboarding → native hub; branded header/version; four read-only category previews and Back; hub → unexported plugin manager; accessible master switch and preserved per-item selection; system file picker → preview → install disabled → manually enable; GitHub-link review dialog without downloading; Chats/Feed/Settings/Profile in the native pill, fixture profile, stock Settings → hub; default dark versus light and explicit accent, large Russian text and mirrored RTL. Only an allowlist of synthetic PNGs is eligible for upload. Test runs before the UI feature exists report the baseline launch only.
+
+A pass is **not** evidence of account signup/login, server chat sync, real contacts, network downloads, OEM behavior, TalkBack speech, a folder filter not present in the fixture, or all possible user themes. For private or connected builds, keep the external app credentials and signing materials out of this job.
