@@ -93,7 +93,7 @@ class RelaunchTest(unittest.TestCase):
 class IndependentStagesTest(unittest.TestCase):
     def lab(self):
         lab = smoke.Lab(argparse.Namespace(serial="emulator-5560"))
-        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata"):
+        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata","profile_estimate"):
             setattr(lab,method,Mock())
         return lab
 
@@ -102,7 +102,7 @@ class IndependentStagesTest(unittest.TestCase):
         lab.plugins.side_effect = RuntimeError("no import affordance")
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError,"Failed isolated UI scenarios: manager"):
             lab.run_tests()
-        self.assertEqual(lab.fresh.call_count,10)
+        self.assertEqual(lab.fresh.call_count,11)
         lab.arabic.assert_called_once()
         lab.profile_metadata.assert_called_once()
         lab.capture.assert_called_once_with("diagnostic-manager")
@@ -121,7 +121,7 @@ class IndependentStagesTest(unittest.TestCase):
         lab.a.stage = "profile-metadata"
         with contextlib.redirect_stdout(io.StringIO()):
             lab.run_tests()
-        lab.fresh.assert_called_once_with(signed=True,dark=True)
+        lab.fresh.assert_called_once_with(signed=True,dark=True,rich=True)
         lab.profile_metadata.assert_called_once()
         lab.nav.assert_not_called()
 
@@ -152,6 +152,34 @@ class MetadataFixtureTest(unittest.TestCase):
         self.assertIn(smoke.tl_bytes(smoke.FIXTURE_ARTIST),blob)
         self.assertIn(struct.pack("<IIqq",smoke.constructor("TL_document"),0,900000002,0),blob)
         self.assertLess(len(blob),512)
+
+
+    def test_rich_fixture_has_only_reserved_profile_metadata(self):
+        import base64
+        import struct
+        root=ET.fromstring(smoke.tl_user_fixture(full=True))
+        data=base64.b64decode(root.find("./string").text)
+        self.assertIn(smoke.tl_bytes("12025550100"),data)
+        blob=smoke.tl_full_fixture(rich=True)
+        self.assertEqual(struct.unpack_from("<IIIqII",blob)[2],(1<<21)|(1<<5))
+        self.assertIn(struct.pack("<IIIII",smoke.constructor("TL_birthday","TMessagesProj/src/main/java/org/telegram/tgnet/tl/TL_account.java"),1,17,7,1994),blob)
+
+    def test_artwork_is_generated_and_names_are_native_cache_keys_only(self):
+        import struct, zlib
+        png=smoke.artwork_png()
+        self.assertEqual(png[:8],b"\x89PNG\r\n\x1a\n")
+        length=struct.unpack_from(">I",png,8)[0]
+        self.assertEqual(struct.unpack_from(">II",png,16),(64,64))
+        self.assertEqual(png[12:16],b"IHDR")
+        start=8+12+length
+        self.assertEqual(png[start+4:start+8],b"IDAT")
+        n=struct.unpack_from(">I",png,start)[0]
+        pixels=zlib.decompress(png[start+8:start+8+n])
+        self.assertEqual(tuple(pixels[1:4]),smoke.ART_CYAN)
+        self.assertEqual(tuple(pixels[32*(1+64*3)+1:32*(1+64*3)+4]),smoke.ART_ORANGE)
+        for name in smoke.artwork_cache_names():
+            self.assertRegex(name,r"^[0-9a-f]{32}\.jpg$")
+        self.assertEqual(len(set(smoke.artwork_cache_names())),2)
 
 
 if __name__ == "__main__":
