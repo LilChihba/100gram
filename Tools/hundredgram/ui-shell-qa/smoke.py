@@ -86,10 +86,12 @@ class Lab:
                     found.append((pts, n))
         return found
 
-    def wait(self, regex, seconds=17, bottom=False):
+    def wait(self, regex, seconds=17, bottom=False, enabled=False):
         until = time.monotonic() + seconds
         while time.monotonic() < until:
             seen = self.nodes(regex)
+            if enabled:
+                seen = [(bounds,n) for bounds,n in seen if n.get("enabled") == "true"]
             if seen:
                 return max(seen, key=lambda val: val[0][1]) if bottom else seen[0]
             self.dismiss_permission()
@@ -104,7 +106,7 @@ class Lab:
                 return
 
     def tap(self, regex, *, bottom=False):
-        b,_ = self.wait(regex, bottom=bottom)
+        b,_ = self.wait(regex, bottom=bottom, enabled=True)
         self.shell("input", "tap", str((b[0]+b[2])//2), str((b[1]+b[3])//2))
 
     def back(self):
@@ -200,6 +202,9 @@ class Lab:
             m = ET.Element("map")
             if file == "mainconfig":
                 ET.SubElement(m,"string",name="language").text = language
+                # The synthetic owner previously chose not to be asked. This does not grant
+                # POST_NOTIFICATIONS (and never touches a real installation).
+                ET.SubElement(m,"long",name="askNotificationsAfter",value="-2")
             elif custom:
                 # A non-default built-in accent on the stock night theme.
                 ET.SubElement(m,"int",name="accent_current_darkblue.attheme",value="4")
@@ -354,8 +359,15 @@ class Lab:
         self.wait(r"Review installation|Проверка перед установкой")
         self.tap(r"Install disabled|Установить выключенным")
         self.seek(r"Enable|Включить")
+        # Mutation and repaint run asynchronously. A disabled or stale Details button
+        # does not prove a dialog opened. Await persisted state and dismiss *the dialog*.
+        self.wait(r"Disable|Выключить",enabled=True)
+        print("PASS SAF fixture installed and explicitly enabled",flush=True)
         self.seek(r"Plugin details|О плагине")
-        self.back()
+        self.wait(r"(?s).*org\.hundredgram\.welcome.*")
+        self.tap(r"OK|ОК")
+        self.wait(r"Disable|Выключить",enabled=True)
+        print("PASS installed fixture metadata dialog opened and closed",flush=True)
         self.top()
         self.tap(self.ENGINE)
         self.plugin_switch(False)
