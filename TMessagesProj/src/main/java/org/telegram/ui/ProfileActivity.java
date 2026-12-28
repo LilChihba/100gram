@@ -148,6 +148,8 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.hundredgram.RegistrationDateEstimate;
+import org.telegram.messenger.hundredgram.ManualRegistrationLookup;
+import org.telegram.messenger.hundredgram.TelegramRegistrationDateTransport;
 import org.telegram.messenger.FlagSecureReason;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.ImageLocation;
@@ -12351,14 +12353,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
-    private CharSequence registrationMonthHintText() {
-        if (userId <= 0) return getString(R.string.hg_profile_registration_unknown);
+    private RegistrationDateEstimate.Result resolveRegistrationMonth() {
+        if (userId <= 0) return null;
         // Exact month disclosed by Telegram wins over the local statistical fallback.
         TLRPC.PeerSettings settings = getMessagesController().getPeerSettings(userId);
         TLRPC.PeerSettings fallback = userInfo != null && userInfo.id == userId ? userInfo.settings : null;
-        RegistrationDateEstimate.Result result = RegistrationDateEstimate.resolve(
-                userId, settings == null ? null : settings.registration_month,
+        return RegistrationDateEstimate.resolve(userId, settings == null ? null : settings.registration_month,
                 fallback == null ? null : fallback.registration_month);
+    }
+
+    private CharSequence registrationMonthHintText() {
+        if (userId <= 0) return getString(R.string.hg_profile_registration_unknown);
+        RegistrationDateEstimate.Result result = resolveRegistrationMonth();
         if (result == null) {
             return getString(R.string.hg_profile_registration_unknown) + ". " + getString(R.string.hg_profile_registration_unavailable);
         }
@@ -12373,7 +12379,126 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 getString(R.string.hg_profile_registration_estimate_note);
     }
 
+    // Transient, per-fragment, explicitly initiated external estimate; never part of profile loading.
+    private ProfileIdentityCell registrationOwner;
+    private AlertDialog registrationConfirmation;
+    private ManualRegistrationLookup<TLRPC.InputUser> registrationLookup;
+    private Runnable registrationTimeout;
+
+    private FrameLayout registrationHintHost() {
+        return fragmentView instanceof FrameLayout ? (FrameLayout) fragmentView : null;
+    }
+
+    private boolean registrationOwnerActive(ProfileIdentityCell cell, long peer, long owner, int account) {
+        FrameLayout host = registrationHintHost();
+        return cell != null && cell.isBoundTo(peer) && host != null && host.isAttachedToWindow()
+                && userId == peer && account == currentAccount && account == UserConfig.selectedAccount
+                && owner > 0 && getUserConfig().isClientActivated()
+                && getUserConfig().getClientUserId() == owner && !isPaused() && !isFinishing()
+                && getParentActivity() != null;
+    }
+
+    private boolean manualRegistrationAvailable() {
+        return registrationLookup == null && registrationConfirmation == null && userId > 0
+                && currentAccount == UserConfig.selectedAccount && getUserConfig().isClientActivated()
+                && !isPaused() && !isFinishing() && resolveRegistrationMonth() == null;
+    }
+
+    private void requestManualRegistration(ProfileIdentityCell cell) {
+        final long peer = userId;
+        final long owner = getUserConfig().getClientUserId();
+        final int account = currentAccount;
+        if (!manualRegistrationAvailable() || !registrationOwnerActive(cell, peer, owner, account)) return;
+        cell.dismissRegistrationHint();
+        registrationOwner = cell;
+        AlertDialog confirm = new AlertDialog.Builder(getParentActivity(), resourcesProvider)
+                .setTitle(getString(R.string.hg_profile_registration_manual_title))
+                .setMessage(getString(R.string.hg_profile_registration_manual_disclosure))
+                .setPositiveButton(getString(R.string.hg_profile_registration_manual_confirm), (dialog, which) -> {
+                    if (registrationConfirmation != dialog || registrationOwner != cell) return;
+                    registrationConfirmation = null;
+                    if (!registrationOwnerActive(cell, peer, owner, account) || resolveRegistrationMonth() != null) {
+                        registrationOwner = null;
+                        return;
+                    }
+                    startManualRegistration(cell, peer, owner, account);
+                })
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .create();
+        registrationConfirmation = confirm;
+        if (showDialog(confirm, ignored -> {
+            if (registrationConfirmation == confirm) {
+                registrationConfirmation = null;
+                registrationOwner = null;
+            }
+        }) == null) {
+            registrationConfirmation = null;
+            registrationOwner = null;
+        }
+    }
+
+    private void startManualRegistration(ProfileIdentityCell cell, long peer, long owner, int account) {
+        if (registrationOwner != cell || registrationLookup != null) return;
+        registrationLookup = new ManualRegistrationLookup<>(
+                new TelegramRegistrationDateTransport(account),
+                () -> registrationOwner == cell && registrationOwnerActive(cell, peer, owner, account),
+                month -> {
+                    if (registrationOwner != cell) return;
+                    cancelManualRegistration(cell, false);
+                    if (!registrationOwnerActive(cell, peer, owner, account)) return;
+                    CharSequence message;
+                    if (resolveRegistrationMonth() != null) {
+                        message = registrationMonthHintText(); // Never replace a newly disclosed/local month.
+                    } else if (month == null) {
+                        message = getString(R.string.hg_profile_registration_manual_unavailable);
+                    } else {
+                        message = LocaleController.formatString(peer == owner ?
+                                R.string.hg_profile_registration_self_estimate :
+                                R.string.hg_profile_registration_peer_estimate, UserInfoCell.displayDate(month))
+                                + "\n" + getString(R.string.hg_profile_registration_manual_source);
+                    }
+                    cell.showRegistrationHint(message, registrationHintHost(), null, null, null);
+                });
+        cell.showRegistrationHint(getString(R.string.hg_profile_registration_manual_loading),
+                registrationHintHost(), getString(R.string.Cancel),
+                () -> {
+                    cancelManualRegistration(cell, true);
+                }, () -> cancelManualRegistration(cell, false));
+        registrationTimeout = () -> {
+            if (registrationOwner != cell || registrationLookup == null) return;
+            if (!registrationOwnerActive(cell, peer, owner, account)) {
+                cancelManualRegistration(cell, false);
+            } else {
+                registrationLookup.timeout();
+            }
+        };
+        AndroidUtilities.runOnUIThread(registrationTimeout, 15000);
+        registrationLookup.start(peer);
+    }
+
+    private void cancelManualRegistration(ProfileIdentityCell cell, boolean showUnavailable) {
+        if (registrationOwner == null || (cell != null && registrationOwner != cell)) return;
+        ProfileIdentityCell previous = registrationOwner;
+        registrationOwner = null;
+        AlertDialog dialog = registrationConfirmation;
+        registrationConfirmation = null;
+        if (dialog != null) dialog.dismiss();
+        if (registrationTimeout != null) {
+            AndroidUtilities.cancelRunOnUIThread(registrationTimeout);
+            registrationTimeout = null;
+        }
+        ManualRegistrationLookup<TLRPC.InputUser> lookup = registrationLookup;
+        registrationLookup = null;
+        if (lookup != null) lookup.cancel();
+        previous.dismissRegistrationHint();
+        if (showUnavailable && previous.isBoundTo(userId) && !isPaused()) {
+            previous.showRegistrationHint(getString(R.string.hg_profile_registration_manual_unavailable),
+                    registrationHintHost(), null, null, null);
+        }
+    }
+
     private void dismissProfileRegistrationHints() {
+        cancelManualRegistration(null, false);
         if (listView == null) return;
         for (int i = 0; i < listView.getChildCount(); i++) {
             View child = listView.getChildAt(i);
@@ -14152,7 +14277,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             BulletinFactory.of(ProfileActivity.this).createCopyBulletin(getString(R.string.hg_profile_id_copied)).show();
                         }
                     }, ProfileActivity.this::registrationMonthHintText,
-                            () -> fragmentView instanceof FrameLayout ? (FrameLayout) fragmentView : null);
+                            ProfileActivity.this::registrationHintHost,
+                            ProfileActivity.this::manualRegistrationAvailable,
+                            ProfileActivity.this::requestManualRegistration,
+                            cell -> cancelManualRegistration(cell, false));
                     break;
                 case VIEW_TYPE_MUSIC:
                     view = new ProfileMusicBannerCell(mContext, currentAccount, resourcesProvider);

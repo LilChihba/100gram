@@ -82,8 +82,8 @@ class DateTooltipTest(unittest.TestCase):
 
     def test_tooltip_wiring_and_locales(self):
         p = (UI / "ProfileActivity.java").read_text()
-        body = p.split("private CharSequence registrationMonthHintText()", 1)[1].split(
-            "private void dismissProfileRegistrationHints()", 1)[0]
+        body = p.split("private RegistrationDateEstimate.Result resolveRegistrationMonth()", 1)[1].split(
+            "private ProfileIdentityCell registrationOwner;", 1)[0]
         self.assertIn("RegistrationDateEstimate.resolve(", body)
         self.assertIn("fallback.registration_month", body)
         self.assertIn("UserInfoCell.displayDate(result.month)", body)
@@ -92,14 +92,15 @@ class DateTooltipTest(unittest.TestCase):
         for token in ("sendRequest(", "Browser.", "Http", ".dc_id"):
             self.assertNotIn(token, body)
         cell = (UI / "Cells/ProfileIdentityCell.java").read_text()
-        self.assertIn("calendar.setOnClickListener(v -> showRegistrationHint(onCalendar.get(), hintHost.get()))", cell)
+        self.assertIn("calendar.setOnClickListener", cell)
+        self.assertIn("showRegistrationHint(onCalendar.get(), hintHost.get(),", cell)
         self.assertIn("host.addView(hint", cell)
         self.assertIn("calendar.announceForAccessibility(message)", cell)
         self.assertIn("holder.getItemViewType() == VIEW_TYPE_IDENTITY) return true", p)
         self.assertIn("!(child instanceof ProfileIdentityCell)", p)
         overlay = (UI / "Cells/ProfileRegistrationHint.java").read_text()
-        self.assertIn("bubble.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES)", overlay)
-        self.assertIn("bubble.setText(text)", overlay)
+        self.assertIn("message.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES)", overlay)
+        self.assertIn("message.setText(text)", overlay)
         self.assertIn("anchor.getLocationInWindow(anchorLocation)", overlay)
         self.assertIn("positionBubble()", overlay)
         self.assertIn("requestClose();", overlay)

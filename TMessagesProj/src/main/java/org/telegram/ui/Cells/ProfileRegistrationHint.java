@@ -12,7 +12,9 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.LocaleController;
@@ -23,7 +25,7 @@ import java.util.function.Consumer;
 /** Tap-only anchored text bubble, in the same window and accessibility tree as the profile. */
 final class ProfileRegistrationHint extends FrameLayout {
     private final View anchor;
-    private final TextView bubble;
+    private final LinearLayout bubble;
     private final Consumer<ProfileRegistrationHint> dismiss;
     private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path caretPath = new Path();
@@ -37,7 +39,8 @@ final class ProfileRegistrationHint extends FrameLayout {
     private boolean closePosted, positioned;
 
     ProfileRegistrationHint(Context context, Theme.ResourcesProvider colors, View anchor,
-                            CharSequence text, Consumer<ProfileRegistrationHint> dismiss) {
+                            CharSequence text, CharSequence actionLabel, Runnable action,
+                            Consumer<ProfileRegistrationHint> dismiss) {
         super(context);
         this.anchor = anchor;
         this.dismiss = dismiss;
@@ -46,18 +49,40 @@ final class ProfileRegistrationHint extends FrameLayout {
 
         int surface = Theme.getColor(Theme.key_undo_background, colors);
         caretPaint.setColor(surface);
-        bubble = new TextView(context);
-        bubble.setText(text);
-        bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        bubble.setTextColor(Theme.getColor(Theme.key_undo_infoColor, colors));
-        bubble.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        bubble.setTextDirection(LocaleController.isRTL ? TEXT_DIRECTION_FIRST_STRONG_RTL : TEXT_DIRECTION_FIRST_STRONG_LTR);
+        bubble = new LinearLayout(context);
+        bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setPadding(dp(13), dp(10), dp(13), dp(10));
         bubble.setBackground(Theme.createRoundRectDrawable(dp(12), surface));
         bubble.setElevation(dp(4));
-        bubble.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        bubble.setFocusable(true);
-        bubble.setOnClickListener(v -> requestClose());
+        bubble.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        final int textColor = Theme.getColor(Theme.key_undo_infoColor, colors);
+        TextView message = new TextView(context);
+        message.setText(text);
+        message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        message.setTextColor(textColor);
+        message.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        message.setTextDirection(LocaleController.isRTL ? TEXT_DIRECTION_FIRST_STRONG_RTL : TEXT_DIRECTION_FIRST_STRONG_LTR);
+        message.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        message.setFocusable(true);
+        message.setOnClickListener(v -> requestClose());
+        bubble.addView(message, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        if (actionLabel != null && action != null) {
+            Button button = new Button(context);
+            button.setText(actionLabel);
+            button.setAllCaps(false);
+            button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            button.setTextColor(textColor);
+            button.setMinHeight(dp(48));
+            button.setMinimumHeight(dp(48));
+            button.setPadding(dp(4), dp(4), dp(4), dp(4));
+            button.setBackground(Theme.createSelectorDrawable(0x33FFFFFF, 1));
+            button.setGravity(Gravity.CENTER);
+            button.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            button.setOnClickListener(v -> action.run());
+            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            buttonParams.gravity = LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT;
+            bubble.addView(button, buttonParams);
+        }
         addView(bubble, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
     }
 

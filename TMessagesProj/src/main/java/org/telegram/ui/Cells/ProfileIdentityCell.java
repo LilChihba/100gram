@@ -21,6 +21,8 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** The number and the registration calendar are independent accessible actions. */
@@ -33,12 +35,19 @@ public final class ProfileIdentityCell extends LinearLayout {
     private boolean colorsSet;
     private long boundId;
     private ProfileRegistrationHint registrationHint;
-    private final Runnable hideRegistrationHint = this::dismissRegistrationHint;
+    private Runnable onHintClosed;
+    private final Consumer<ProfileIdentityCell> onUnavailable;
+    private final Consumer<ProfileIdentityCell> onDetach;
+    private final Runnable hideRegistrationHint = this::closeRegistrationHintByUser;
 
     public ProfileIdentityCell(Context context, Theme.ResourcesProvider colors, Runnable onCopy, Supplier<CharSequence> onCalendar,
-                               Supplier<FrameLayout> hintHost) {
+                               Supplier<FrameLayout> hintHost, BooleanSupplier manualAvailable,
+                               Consumer<ProfileIdentityCell> onUnavailable,
+                               Consumer<ProfileIdentityCell> onDetach) {
         super(context);
         this.colors = colors;
+        this.onUnavailable = onUnavailable;
+        this.onDetach = onDetach;
         final boolean rtl = LocaleController.isRTL;
         setOrientation(HORIZONTAL);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
@@ -63,7 +72,13 @@ public final class ProfileIdentityCell extends LinearLayout {
         calendar.setScaleType(ImageView.ScaleType.CENTER);
         calendar.setImageResource(R.drawable.msg_calendar);
         calendar.setContentDescription(getString(R.string.hg_profile_registration));
-        calendar.setOnClickListener(v -> showRegistrationHint(onCalendar.get(), hintHost.get()));
+        calendar.setOnClickListener(v -> {
+            closeRegistrationHintByUser();
+            boolean manual = manualAvailable.getAsBoolean();
+            showRegistrationHint(onCalendar.get(), hintHost.get(),
+                    manual ? getString(R.string.hg_profile_registration_manual) : null,
+                    manual ? () -> this.onUnavailable.accept(this) : null, null);
+        });
         calendar.setFocusable(true);
         LayoutParams cp = new LayoutParams(0, -2, 1f);
         LayoutParams cal = new LayoutParams(dp(48), dp(48));
@@ -85,7 +100,10 @@ public final class ProfileIdentityCell extends LinearLayout {
     }
 
     public void bind(long id) {
-        if (boundId != id) dismissRegistrationHint();
+        if (boundId != id) {
+            onDetach.accept(this);
+            dismissRegistrationHint();
+        }
         boundId = id;
         String value = Long.toString(id); // Keep the full 64-bit ID, without separators.
         number.setText(value);
@@ -93,18 +111,24 @@ public final class ProfileIdentityCell extends LinearLayout {
     }
 
     /** Anchored in the existing profile hierarchy: no separate window/token or hidden accessibility root. */
-    private void showRegistrationHint(CharSequence message, FrameLayout host) {
+    public boolean isBoundTo(long id) {
+        return boundId == id && id > 0 && isAttachedToWindow() && calendar.isAttachedToWindow();
+    }
+
+    public void showRegistrationHint(CharSequence message, FrameLayout host,
+                                     CharSequence actionLabel, Runnable action, Runnable onClosed) {
         dismissRegistrationHint();
         if (TextUtils.isEmpty(message)) message = getString(R.string.hg_profile_registration_unknown);
         if (!calendar.isAttachedToWindow()) return;
         calendar.announceForAccessibility(message);
         if (host == null || !host.isAttachedToWindow()) return;
         ProfileRegistrationHint hint = new ProfileRegistrationHint(getContext(), colors, calendar,
-                message, this::dismissRegistrationHint);
+                message, actionLabel, action, this::dismissRegistrationHint);
         registrationHint = hint;
+        onHintClosed = onClosed;
         host.addView(hint, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         hint.bringToFront();
-        int duration = 10000;
+        int duration = onClosed != null ? 20000 : 10000;
         if (Build.VERSION.SDK_INT >= 29) {
             AccessibilityManager manager = getContext().getSystemService(AccessibilityManager.class);
             if (manager != null) {
@@ -116,10 +140,17 @@ public final class ProfileIdentityCell extends LinearLayout {
     }
 
     private void dismissRegistrationHint(ProfileRegistrationHint target) {
-        if (registrationHint == target) dismissRegistrationHint();
+        if (registrationHint == target) closeRegistrationHintByUser();
+    }
+
+    private void closeRegistrationHintByUser() {
+        Runnable closed = onHintClosed;
+        dismissRegistrationHint();
+        if (closed != null) closed.run();
     }
 
     public void dismissRegistrationHint() {
+        onHintClosed = null;
         calendar.removeCallbacks(hideRegistrationHint);
         ProfileRegistrationHint hint = registrationHint;
         registrationHint = null;
@@ -129,6 +160,7 @@ public final class ProfileIdentityCell extends LinearLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
+        onDetach.accept(this);
         dismissRegistrationHint();
         super.onDetachedFromWindow();
     }

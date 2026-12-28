@@ -424,7 +424,13 @@ public class ConnectionsManager extends BaseController {
         // Initial login contains sensitive request/response data. Keep it out of Java request dumps even
         // if the app-wide debug preference is on; the diagnostic UI uses only allowlisted status fields.
         final boolean sensitiveLogin = object instanceof TLRPC.TL_auth_sendCode;
-        if (BuildVars.LOGS_ENABLED && !sensitiveLogin) {
+        // A confirmed registration lookup includes another profile's ID in the inline query.
+        // Never put this request, the bot response or its error text into Java debug dumps.
+        final boolean sensitiveRegistration = object instanceof TLRPC.TL_messages_getInlineBotResults &&
+                ((TLRPC.TL_messages_getInlineBotResults) object).query != null &&
+                ((TLRPC.TL_messages_getInlineBotResults) object).query.startsWith("regdate ");
+        final boolean sensitiveRequest = sensitiveLogin || sensitiveRegistration;
+        if (BuildVars.LOGS_ENABLED && !sensitiveRequest) {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
         try {
@@ -462,7 +468,7 @@ public class ConnectionsManager extends BaseController {
                         error = new TLRPC.TL_error();
                         error.code = errorCode;
                         error.text = errorText;
-                        if (BuildVars.LOGS_ENABLED && !sensitiveLogin && error.code != -2000) {
+                        if (BuildVars.LOGS_ENABLED && !sensitiveRequest && error.code != -2000) {
                             FileLog.e(object + " got error " + error.code + " " + error.text);
                         }
                     }
@@ -483,7 +489,7 @@ public class ConnectionsManager extends BaseController {
                     if (resp != null) {
                         resp.networkType = networkType;
                     }
-                    if (BuildVars.LOGS_ENABLED && !sensitiveLogin) {
+                    if (BuildVars.LOGS_ENABLED && !sensitiveRequest) {
                         FileLog.d("java received " + resp + (error != null ? " error = " + error : "") + " messageId = 0x" + Long.toHexString(requestMsgId));
                         FileLog.dumpResponseAndRequest(currentAccount, object, resp, error, requestMsgId, finalStartRequestTime, requestToken);
                     }
