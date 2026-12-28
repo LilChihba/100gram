@@ -29,6 +29,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ClickableSpan;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -160,6 +161,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     AnimatedTextView titleView;
     ActionBarAnimatedSubtitleOverlayContainer subtitleOverlayContainer;
     ImageView telegramLogoView;
+    private TextView homeBrandView;
+    private View idleTitleView;
     ImageView emojiStatusView;
     AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable statusDrawable;
     boolean drawCircleForce;
@@ -183,6 +186,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     private float menuItemsOffset;
 
     public DialogStoriesCell(@NonNull Context context, BaseFragment fragment, int currentAccount, int type) {
+        this(context, fragment, currentAccount, type, null);
+    }
+
+    /** The optional display-only app name is supplied only by the home Chats root. */
+    public DialogStoriesCell(@NonNull Context context, BaseFragment fragment, int currentAccount, int type,
+                             CharSequence homeBrand) {
         super(context);
         this.type = type;
         this.currentAccount = currentAccount;
@@ -333,14 +342,30 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         titleView.setFocusableInTouchMode(true);
         addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        telegramLogoView = new ImageView(context);
-        telegramLogoView.setContentDescription(getString(R.string.AppName));
-        telegramLogoView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        telegramLogoView.setImageResource(R.drawable.telegram_logo_2);
-        telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
-        telegramLogoView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        telegramLogoView.setFocusableInTouchMode(true);
-        addView(telegramLogoView, LayoutHelper.createFrame(90, 22));
+        if (type == TYPE_DIALOGS && !TextUtils.isEmpty(homeBrand)) {
+            // The collapsed stories strip owns its own idle title; changing only
+            // ActionBar leaves this independent Telegram image visible.
+            homeBrandView = new TextView(context);
+            homeBrandView.setText(homeBrand);
+            homeBrandView.setTypeface(AndroidUtilities.bold());
+            homeBrandView.setTextColor(getTextLogoColor());
+            homeBrandView.setIncludeFontPadding(false);
+            homeBrandView.setSingleLine(true);
+            homeBrandView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            homeBrandView.setTextSize(TypedValue.COMPLEX_UNIT_PX, getIdleTitleTextSize());
+            idleTitleView = homeBrandView;
+            addView(idleTitleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        } else {
+            telegramLogoView = new ImageView(context);
+            telegramLogoView.setContentDescription(getString(R.string.AppName));
+            telegramLogoView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            telegramLogoView.setImageResource(R.drawable.telegram_logo_2);
+            telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
+            idleTitleView = telegramLogoView;
+            addView(idleTitleView, LayoutHelper.createFrame(90, 22));
+        }
+        idleTitleView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        idleTitleView.setFocusableInTouchMode(true);
 
         statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
         statusDrawable.center = true;
@@ -943,10 +968,11 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setTranslationX(lastViewRight);
             titleView.getDrawable().setRightPadding(lastViewRight - dp(12) + actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() * progress);
 
-            telegramLogoView.setTranslationX(titleView.getTranslationX() + dp(1));
-            telegramLogoView.setTranslationY(bottomY - barOffset + dp(14 + FAKE_TOP_PADDING + 4.333f) + translationOffset /*titleView.getTranslationY() + dpf2(37.33f)*/);
+            idleTitleView.setTranslationX(titleView.getTranslationX() + dp(1));
+            idleTitleView.setTranslationY(bottomY - barOffset + dp(14 + FAKE_TOP_PADDING + 4.333f)
+                    + translationOffset + (dp(22) - idleTitleView.getMeasuredHeight()) / 2f);
 
-            emojiStatusView.setTranslationX(titleView.getTranslationX() - dpf2(3.33f) + telegramLogoView.getMeasuredWidth());
+            emojiStatusView.setTranslationX(titleView.getTranslationX() - dpf2(3.33f) + idleTitleView.getMeasuredWidth());
             emojiStatusView.setTranslationY(bottomY - barOffset + dp(14 - 11 + FAKE_TOP_PADDING + 4.333f) + translationOffset);
 
             subtitleOverlayContainer.setTranslationX(titleView.getTranslationX());
@@ -1010,9 +1036,16 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         statusDrawable.detach();
     }
 
+    private int getIdleTitleTextSize() {
+        return dp(!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20);
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        titleView.setTextSize(dp(!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20));
+        titleView.setTextSize(getIdleTitleTextSize());
+        if (homeBrandView != null) {
+            homeBrandView.setTextSize(TypedValue.COMPLEX_UNIT_PX, getIdleTitleTextSize());
+        }
         currentCellWidth = dp(ITEM_WIDTH);
         AndroidUtilities.rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(85 + FAKE_TOP_PADDING), MeasureSpec.EXACTLY));
@@ -1158,7 +1191,11 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         if (subtitleOverlayContainer != null) {
             subtitleOverlayContainer.updateColors();
         }
-        telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
+        if (homeBrandView != null) {
+            homeBrandView.setTextColor(getTextLogoColor());
+        } else {
+            telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
+        }
         AndroidUtilities.forEachViews(recyclerListView, view -> {
             StoryCell cell = (StoryCell) view;
             cell.invalidate();
@@ -2232,9 +2269,9 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setAlpha(titleAlpha);
             titleView.setVisibility(titleAlpha > 0 ? VISIBLE : GONE);
         }
-        if (telegramLogoView != null) {
-            telegramLogoView.setAlpha(logoAlpha);
-            telegramLogoView.setVisibility(logoAlpha > 0 ? VISIBLE : GONE);
+        if (idleTitleView != null) {
+            idleTitleView.setAlpha(logoAlpha);
+            idleTitleView.setVisibility(logoAlpha > 0 ? VISIBLE : GONE);
         }
         if (emojiStatusView != null) {
             emojiStatusView.setAlpha(logoAlpha);

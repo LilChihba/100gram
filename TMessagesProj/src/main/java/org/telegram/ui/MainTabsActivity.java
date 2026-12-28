@@ -329,6 +329,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabs[INDEX_CONTACTS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.CONTACTS, labels[INDEX_CONTACTS]);
         tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.SETTINGS, labels[INDEX_SETTINGS]);
         tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, tabColors, currentAccount, labels[INDEX_PROFILE]);
+        updateHomeTabIconColors();
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
         tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
         tabs[INDEX_PROFILE].setOnLongClickListener(this::openAccountSelector);
@@ -1256,7 +1257,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
+    private void updateHomeTabIconColors() {
+        if (tabs == null) return;
+        final boolean white = HundredGramGraphitePalette.applies(getResourceProvider());
+        // Only outline/animated icons, never the current account's real avatar.
+        tabs[INDEX_CHATS].setWhiteInactiveIcon(white);
+        tabs[INDEX_CONTACTS].setWhiteInactiveIcon(white);
+        tabs[INDEX_SETTINGS].setWhiteInactiveIcon(white);
+    }
+
     private void blur3_updateColors() {
+        updateHomeTabIconColors();
         blur3_updateFadeColors();
         if (tabsViewBackground != null) {
             tabsViewBackground.updateColors();

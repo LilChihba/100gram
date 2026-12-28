@@ -2687,6 +2687,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && folderId == 0 && communityId == 0 && searchString == null && !inPreviewMode;
     }
 
+    // Both the ordinary ActionBar and the stories-collapsed header display our
+    // app's own name only for the home chat list (including its folder filters).
+    private String getHomeChatsBrandTitle(Context context) {
+        return isHundredGramChatSurface() ? context.getString(R.string.hundredgram_app_name) : null;
+    }
+
     // Only paint the root list and its own chrome. Never pass this provider to a chat.
     private final Theme.ResourcesProvider chatSurfaceColors =
             key -> HundredGramChatPalette.color(isHundredGramChatSurface(), getResourceProvider(), key);
@@ -3482,11 +3488,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
-                if (hasMainTabs && searchString == null && !inPreviewMode) {
-                    // Only the ordinary root Chats tab has our display brand. Use plain text:
-                    // the original ImageSpan replaces the entire AppName with the Telegram wordmark.
+                final String homeBrand = getHomeChatsBrandTitle(context);
+                if (homeBrand != null) {
+                    // Do not install the Telegram ImageSpan over the actual app name.
                     logoDrawable = null;
-                    actionBar.setTitle(context.getString(R.string.hundredgram_app_name), statusDrawable);
+                    actionBar.setTitle(homeBrand, statusDrawable);
                 } else {
                     logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
                     logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
@@ -5156,7 +5162,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             fragmentSearchField.setupBlurredBackground(iBlur3FactoryLiquidGlass.create(fragmentSearchField, BlurredBackgroundProviderImpl.topPanel(getHomeChromeColors())));
         }
 
-        dialogStoriesCell = new DialogStoriesCell(context, this, currentAccount, isArchive() ? DialogStoriesCell.TYPE_ARCHIVE : DialogStoriesCell.TYPE_DIALOGS) {
+        dialogStoriesCell = new DialogStoriesCell(context, this, currentAccount,
+                isArchive() ? DialogStoriesCell.TYPE_ARCHIVE : DialogStoriesCell.TYPE_DIALOGS,
+                getHomeChatsBrandTitle(context)) {
             @Override
             public void onUserLongPressed(View view, long dialogId) {
                 MediaDataController.getInstance(currentAccount).loadHints(true);

@@ -2,6 +2,9 @@
 """Offline source/resource integration checks for the authenticated 100gram pager."""
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[2] / "TMessagesProj/src/main"
@@ -55,9 +58,95 @@ assert "new CallLogActivity(" not in routes
 dialogs = (ui / "DialogsActivity.java").read_text()
 # The visible root title is the invariant local brand, not an ImageSpan
 # hiding the replacement string beneath the upstream Telegram logo.
-assert re.search(r"if \(hasMainTabs && searchString == null && !inPreviewMode\) \{"
-                 r"[^}]*logoDrawable = null;\s*actionBar\.setTitle\(context\.getString\(R\.string\.hundredgram_app_name\), statusDrawable\);",
-                 dialogs)
+assert "return isHundredGramChatSurface() ? context.getString(R.string.hundredgram_app_name) : null;" in dialogs
+assert "final String homeBrand = getHomeChatsBrandTitle(context);" in dialogs
+assert re.search(r"if \(homeBrand != null\) \{"
+                 r"[^}]*logoDrawable = null;\s*actionBar\.setTitle\(homeBrand, statusDrawable\);", dialogs)
+assert re.search(r"new DialogStoriesCell\(context, this, currentAccount,\s*"
+                 r"isArchive\(\) \? DialogStoriesCell.TYPE_ARCHIVE : DialogStoriesCell.TYPE_DIALOGS,\s*"
+                 r"getHomeChatsBrandTitle\(context\)\) \{", dialogs)
+stories = (ui / "Stories/DialogStoriesCell.java").read_text()
+assert "type == TYPE_DIALOGS && !TextUtils.isEmpty(homeBrand)" in stories
+assert "homeBrandView.setText(homeBrand)" in stories and "idleTitleView = homeBrandView" in stories
+assert "idleTitleView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES)" in stories
+assert "idleTitleView.getMeasuredWidth()" in stories
+assert "idleTitleView.setVisibility(logoAlpha > 0 ? VISIBLE : GONE)" in stories
+assert "emojiStatusView.setVisibility(logoAlpha > 0 ? VISIBLE : GONE)" in stories
+assert "titleView.setText(currentTitle, !LocaleController.isRTL)" in stories
+assert "LocaleController.getString(titleOverlayText, textId)" in stories
+assert "telegramLogoView.setImageResource(R.drawable.telegram_logo_2)" in stories
+icon_policy = shell.split("private void updateHomeTabIconColors()", 1)[1].split("private void blur3_updateColors()", 1)[0]
+assert "HundredGramGraphitePalette.applies(getResourceProvider())" in icon_policy
+assert all(f"tabs[{index}].setWhiteInactiveIcon(white)" in icon_policy
+           for index in ("INDEX_CHATS", "INDEX_CONTACTS", "INDEX_SETTINGS"))
+assert "INDEX_PROFILE" not in icon_policy
+assert "updateHomeTabIconColors();" in shell.split("private void blur3_updateColors()", 1)[1]
+tab = (ui / "Components/glass/GlassTabView.java").read_text()
+colors = tab.split("private void applyColors()", 1)[1].split("@Override", 1)[0]
+assert "ColorUtils.blendARGB(Color.WHITE, colorSelected, isSelectedAnimator.getFloatValue())" in colors
+assert "ColorUtils.blendARGB(colorDefault, colorSelectedText, isSelectedAnimator.getFloatValue())" in colors
+assert "backupImageView.setColorFilter(filter)" in colors and "textView.setTextColor(colorText)" in colors
+assert "imageView.setColorFilter(iconColor == color ? filter : new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN))" in colors
+# Run the production tint method against a tiny Android color/filter fixture, rather
+# than a second hand-written tint policy. Check the endpoint colors and native avatar.
+setter = tab.split("public void setWhiteInactiveIcon(boolean value)", 1)[1].split("private void applyColors()", 1)[0]
+probe = """
+class TintProbe {
+  static class Color {static final int WHITE=0xffffffff;}
+  static class ColorUtils {
+    static int blendARGB(int a,int b,float f){
+      int out=0;
+      for(int shift=0;shift<32;shift+=8) out|=((int)(((a>>>shift)&255)*(1-f)+((b>>>shift)&255)*f))<<shift;
+      return out;
+    }
+  }
+  static class PorterDuff {enum Mode { SRC_IN }}
+  static class PorterDuffColorFilter {
+    int color;
+    PorterDuffColorFilter(int c,PorterDuff.Mode mode){color=c;}
+  }
+  static class FakeImage {
+    int color;
+    void setColorFilter(PorterDuffColorFilter value){color=value.color;}
+    void invalidate(){}
+  }
+  static class FakeText {int color;void setTextColor(int c){color=c;}}
+  static class Animator {float f;float getFloatValue(){return f;}}
+  boolean whiteInactiveIcon,needUpdateBackupViewColor;
+  int colorDefault=0xffcecece,colorSelected=0xff88bfff,colorSelectedText=0xff7799aa;
+  FakeImage backupImageView = new FakeImage(), imageView = new FakeImage();
+  FakeText textView = new FakeText();
+  Animator isSelectedAnimator = new Animator();
+  void invalidate(){}
+  public void setWhiteInactiveIcon(boolean value)
+""" + setter + "\n private void applyColors()" + colors + """
+  void verify(int icon,int text,int avatar){
+    if(imageView.color!=icon || textView.color!=text || backupImageView.color!=avatar) throw new AssertionError();
+  }
+  public static void main(String[] args) {
+    TintProbe t=new TintProbe();
+    t.needUpdateBackupViewColor=true;
+    t.setWhiteInactiveIcon(true);
+    t.verify(0xffffffff,0xffcecece,0xffcecece);
+    t.isSelectedAnimator.f=1f;t.applyColors();
+    t.verify(0xff88bfff,0xff7799aa,0xff88bfff);
+    t.isSelectedAnimator.f=0f;t.setWhiteInactiveIcon(false);
+    t.verify(0xffcecece,0xffcecece,0xffcecece);
+    TintProbe untouched=new TintProbe();
+    untouched.needUpdateBackupViewColor=false;untouched.backupImageView.color=0x12345678;
+    untouched.applyColors();
+    untouched.verify(0xffcecece,0xffcecece,0x12345678);
+  }
+}
+"""
+with tempfile.TemporaryDirectory() as test_dir:
+    probe_file = Path(test_dir) / "TintProbe.java"
+    probe_file.write_text(probe)
+    javac = [shutil.which("javac")] if shutil.which("javac") else ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+    subprocess.run(javac + ["-d", test_dir, str(probe_file)], check=True)
+    subprocess.run(["java", "-cp", test_dir, "TintProbe"], check=True)
+print("Idle header routes and production icon tint: inactive white on home dark only, selected and text unchanged, native avatar untouched.")
+
 assert "actionBar.setTitle(getString(R.string.ArchivedChats));" in dialogs
 assert "actionBar.setTitle(DialogObject.getName(community));" in dialogs
 assert "SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));" in dialogs
