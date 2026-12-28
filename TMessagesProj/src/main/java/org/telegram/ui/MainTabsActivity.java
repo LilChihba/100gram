@@ -231,6 +231,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
                 final int color = getEstBackgroundColor();
+                // Paint the gaps and empty region below/between pages with the same
+                // stock home surface, including during pager transitions.
+                if (HundredGramGraphitePalette.applies(getResourceProvider())) {
+                    canvas.drawColor(HundredGramGraphitePalette.SURFACE);
+                }
                 if (insetLeft != 0) {
                     canvas.drawRect(0, 0, insetLeft, getHeight(), Theme.fillingPaint(color));
                 }
