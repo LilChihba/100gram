@@ -5,6 +5,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.register
 import org.telegram.tasks.localization.GenerateLocalizationUtilsJavaTask
+import org.telegram.tasks.localization.HundredGramLocalizationInputs
 
 class TelegramBuildPlugin : Plugin<Project> {
 
@@ -22,6 +23,7 @@ class TelegramBuildPlugin : Plugin<Project> {
                 localizationFiles.from(
                     project.fileTree("src/main/res") {
                         include("values-*/strings.xml")
+                        include(HundredGramLocalizationInputs.localizedPatterns)
                     }
                 )
 
