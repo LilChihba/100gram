@@ -24,7 +24,6 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.hundredgram.PluginManagerActivity;
@@ -34,18 +33,13 @@ import java.util.ArrayList;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
-/** Visual shell. The four previews deliberately have no preference, account or permission access. */
+/** Authenticated 100gram settings index; appearance is intentionally empty. */
 public final class HundredGramSettingsActivity extends BaseFragment {
     private static final int MATCH = -1, WRAP = -2;
     private static final String PAGE = "hg_hub_page";
-    private static final String SOURCE = "https://github.com/LilChihba/100gram";
-    // The public default branch need not contain the plugin guide. Use the published source revision.
-    private static final String GUIDE = SOURCE + "/blob/912fcad8baa8273d29313af725aab97991b0bbac/docs/100gram-plugins-ru.md";
 
     private enum Page {
-        HOME(R.string.hg_hub_name, 0), GHOST(R.string.hg_hub_ghost, R.drawable.hg_hub_ghost),
-        SPY(R.string.hg_hub_spy, R.drawable.hg_hub_spy), FILTERS(R.string.hg_hub_filters, R.drawable.hg_hub_filters),
-        CUSTOM(R.string.hg_hub_custom, R.drawable.hg_hub_custom);
+        HOME(R.string.hg_hub_name, 0), APPEARANCE(R.string.hg_hub_appearance, R.drawable.hg_hub_custom);
         final int label, icon;
         Page(int label, int icon) { this.label = label; this.icon = icon; }
     }
@@ -85,7 +79,6 @@ public final class HundredGramSettingsActivity extends BaseFragment {
     // These small layouts use physical positions derived from Telegram's active locale instead.
     private static boolean rtl() { return LocaleController.isRTL; }
     private static int startGravity() { return rtl() ? Gravity.RIGHT : Gravity.LEFT; }
-    private static int endGravity() { return rtl() ? Gravity.LEFT : Gravity.RIGHT; }
     private static void edges(View v, int start, int top, int end, int bottom) {
         v.setPadding(dp(rtl() ? end : start), dp(top), dp(rtl() ? start : end), dp(bottom));
     }
@@ -141,7 +134,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         scroll.addView(body, new ScrollView.LayoutParams(MATCH, WRAP));
         fragmentView = scroll;
         if (Build.VERSION.SDK_INT >= 28) scroll.setAccessibilityPaneTitle(getString(page.label));
-        if (page == Page.HOME) home(context); else preview(context, page);
+        if (page == Page.HOME) home(context);
         return fragmentView;
     }
 
@@ -223,56 +216,11 @@ public final class HundredGramSettingsActivity extends BaseFragment {
 
         section(R.string.hg_hub_categories);
         LinearLayout categories = card();
-        for (Page category : Page.values()) {
-            if (category != Page.HOME) action(categories, category.label, category.icon, () -> open(category));
-        }
         action(categories, R.string.hg_hub_plugins, R.drawable.hg_plugin_mark, this::plugins);
-        section(R.string.hg_hub_links);
-        LinearLayout links = card();
-        action(links, R.string.hg_hub_source, R.drawable.hg_hub_code, R.string.hg_hub_source_value, () -> Browser.openUrl(getParentActivity(), SOURCE));
-        action(links, R.string.hg_hub_docs, R.drawable.hg_hub_docs, R.string.hg_hub_docs_value, () -> Browser.openUrl(getParentActivity(), GUIDE));
+        action(categories, Page.APPEARANCE.label, Page.APPEARANCE.icon, () -> open(Page.APPEARANCE));
     }
 
     private void plugins() { PluginManagerActivity.open(getParentActivity()); }
-
-    private void preview(Context context, Page page) {
-        section(R.string.hg_hub_preview);
-        caption(R.string.hg_hub_preview_note);
-        switch (page) {
-            case GHOST:
-                section(R.string.hg_hub_ghost);
-                group(R.string.hg_hub_ghost, R.string.hg_hub_ghost_read);
-                separate(); group(R.string.hg_hub_ghost_queue);
-                separate(); group(R.string.hg_hub_ghost_silent, R.string.hg_hub_ghost_stories);
-                break;
-            case SPY:
-                section(R.string.hg_hub_spy_messages);
-                group(R.string.hg_hub_spy_deleted, R.string.hg_hub_spy_edits, R.string.hg_hub_spy_exclusions);
-                section(R.string.hg_hub_spy_media);
-                group(R.string.hg_hub_spy_save_media, R.string.hg_hub_spy_folder, R.string.hg_hub_spy_storage);
-                section(R.string.hg_hub_spy_status);
-                group(R.string.hg_hub_spy_read, R.string.hg_hub_spy_online);
-                break;
-            case CUSTOM:
-                section(R.string.hg_hub_custom_markers);
-                group(R.string.hg_hub_custom_deleted, R.string.hg_hub_custom_edited, R.string.hg_hub_custom_colors);
-                section(R.string.hg_hub_custom_nav);
-                group(R.string.hg_hub_custom_pill, R.string.hg_hub_custom_gestures);
-                caption(R.string.hg_hub_custom_note);
-                separate(); group(R.string.hg_hub_custom_tools);
-                break;
-            case FILTERS:
-                section(R.string.hg_hub_filters);
-                LinearLayout empty = card();
-                TextView message = label(context, getString(R.string.hg_hub_no_filters), 16, Tone.SOFT, false);
-                message.setPadding(dp(16), dp(16), dp(16), dp(16));
-                empty.addView(message);
-                break;
-            default: break;
-        }
-        separate();
-        action(card(), R.string.hg_hub_go_plugins, R.drawable.hg_plugin_mark, this::plugins);
-    }
 
     private static void heading(TextView v) {
         if (Build.VERSION.SDK_INT >= 28) v.setAccessibilityHeading(true);
@@ -297,12 +245,6 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         body.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
-    private void caption(int res) {
-        TextView note = label(body.getContext(), getString(res), 14, Tone.SOFT, false);
-        edges(note, 14, 6, 14, 5);
-        body.addView(note, new LinearLayout.LayoutParams(MATCH, WRAP));
-    }
-
     private LinearLayout card() {
         LinearLayout card = new LinearLayout(body.getContext());
         card.setOrientation(LinearLayout.VERTICAL);
@@ -312,12 +254,6 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         bind(() -> shape.setColor(color(Tone.SURFACE)));
         body.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
         return card;
-    }
-
-    private void separate() {
-        View space = new View(body.getContext());
-        space.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        body.addView(space, new LinearLayout.LayoutParams(1, dp(10)));
     }
 
     private void divider(LinearLayout card, int start) {
@@ -331,17 +267,13 @@ public final class HundredGramSettingsActivity extends BaseFragment {
     }
 
     private void action(LinearLayout card, int res, int icon, Runnable click) {
-        action(card, res, icon, 0, click);
-    }
-
-    private void action(LinearLayout card, int res, int icon, int trailingValue, Runnable click) {
         divider(card, 56);
         Context c = card.getContext();
         LinearLayout row = row(card);
         RippleDrawable touch = new RippleDrawable(ColorStateList.valueOf(color(Tone.PRESS)), null, shape(Color.WHITE, 0));
         row.setBackground(touch);
         bind(() -> touch.setColor(ColorStateList.valueOf(color(Tone.PRESS))));
-        row.setContentDescription(trailingValue == 0 ? getString(res) : getString(res) + ", " + getString(trailingValue));
+        row.setContentDescription(getString(res));
         row.setFocusable(true);
         row.setOnClickListener(v -> click.run());
         ImageView image = new ImageView(c);
@@ -353,13 +285,6 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         edges(title, 16, 9, 0, 9);
         title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         next(row, title, new LinearLayout.LayoutParams(0, WRAP, 1));
-        if (trailingValue != 0) {
-            TextView value = label(c, getString(trailingValue), 14, Tone.ACCENT, false);
-            edges(value, 8, 9, 0, 9);
-            value.setGravity(endGravity() | Gravity.CENTER_VERTICAL);
-            value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            next(row, value, new LinearLayout.LayoutParams(WRAP, WRAP));
-        }
     }
 
     private LinearLayout row(LinearLayout card) {
@@ -371,44 +296,6 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         row.setMinimumHeight(dp(52));
         card.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
         return row;
-    }
-
-    private void group(int... labels) {
-        LinearLayout group = card();
-        for (int id : labels) {
-            divider(group, 16);
-            LinearLayout row = row(group);
-            // Disabled previews are not widgets: TalkBack can read the labels; no fake switch or slider actions.
-            row.setEnabled(false);
-            TextView name = label(group.getContext(), getString(id), 16, Tone.SOFT, false);
-            edges(name, 0, 9, 8, 9);
-            next(row, name, new LinearLayout.LayoutParams(0, WRAP, 1));
-            if (id == R.string.hg_hub_custom_colors) {
-                for (int i = 0; i < 3; i++) dot(row, i);
-            } else if (id == R.string.hg_hub_spy_storage) {
-                View rule = new View(group.getContext());
-                rule.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                GradientDrawable line = shape(color(Tone.LINE), 2);
-                bind(() -> line.setColor(color(Tone.LINE)));
-                rule.setBackground(line);
-                next(row, rule, new LinearLayout.LayoutParams(dp(44), dp(3)));
-            } else {
-                // A short, neutral dash means unavailable; never render a fabricated on/off value.
-                TextView unavailable = label(group.getContext(), "\u2014", 16, Tone.SOFT, false);
-                unavailable.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                next(row, unavailable, new LinearLayout.LayoutParams(WRAP, WRAP));
-            }
-        }
-    }
-
-    private void dot(LinearLayout row, int i) {
-        final int[] hues = { 0xFF829699, 0xFFAD9390, 0xFF9097A9 };
-        View v = new View(row.getContext());
-        v.setBackground(shape(hues[i], 6));
-        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(12), dp(12));
-        margins(size, 4, 0);
-        next(row, v, size);
     }
 
     @Override public void clearViews() {

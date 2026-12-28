@@ -17,28 +17,36 @@ target = "org.telegram.ui.hundredgram.PluginManagerActivity"
 activity = [node for node in manifest.iter("activity") if node.get(ns+"name") == target]
 assert len(activity) == 1 and activity[0].get(ns+"exported") == "false"
 assert not activity[0].findall("intent-filter")
-# User-visible entries now open the 100gram settings hub. It retains the private
-# manager as a child (verified by integration QA on the assembled UI branch).
+# Only authenticated Settings opens the 100gram hub; pre-login screens must
+# stay on the original auth flow and never expose the optional local workspace.
 for route in routes[:2]:
-    assert "presentFragment(new HundredGramSettingsActivity())" in route
-    assert "pluginsEntry.setText(org.telegram.messenger.LocaleController.getString(R.string.HgNavModEntry))" in route
+    assert not any(token in route for token in (
+        "HundredGramSettingsActivity", "PluginManagerActivity", "HgNavModEntry",
+        "pluginsEntry", "pluginsFooter", "applyPluginFooterInsets", "introRoot"))
+assert "fragmentView = scrollView;" in routes[0]
 assert "presentSettingFragment(new HundredGramSettingsActivity())" in routes[2]
 assert "R.drawable.hg_plugin_mark" in routes[2]
 assert routes[2].index("SettingCell.Factory.of(10001") < routes[2].index("accountNumbers.clear()")
-# The intro entry is a distinct inset-aware footer, not a status-bar/pager overlay.
-intro = routes[0]
-assert "introRoot.addView(scrollView" in intro
-assert re.search(r"introRoot\.addView\(scrollView, new LinearLayout\.LayoutParams\(\s*LayoutHelper\.MATCH_PARENT, 0, 1f\)\)", intro)
-assert "pluginsFooter.addView(pluginsEntry" in intro
-assert "introRoot.addView(pluginsFooter" in intro
-assert intro.index("introRoot.addView(scrollView") < intro.index("introRoot.addView(pluginsFooter")
-assert "frameContainerView.addView(pluginsEntry" not in intro
-assert "pluginsEntry.setMinHeight(dp(48))" in intro
-assert "introRoot.setOnApplyWindowInsetsListener" in intro
-assert "root.getRootWindowInsets()" in intro
-assert "current.getSystemWindowInsetBottom()" in intro
-assert "footer.setPadding(horizontal + left, vertical, horizontal + right, vertical + bottom)" in intro
-assert "fragmentView = introRoot" in intro
+hub = (ui / "HundredGramSettingsActivity.java").read_text()
+assert "PluginManagerActivity.open(getParentActivity())" in hub
+assert "HOME(R.string.hg_hub_name, 0), APPEARANCE(R.string.hg_hub_appearance," in hub
+assert re.findall(r"^\s*action\(categories, ([^,]+),", hub, re.M) == [
+    "R.string.hg_hub_plugins", "Page.APPEARANCE.label"]
+# Appearance opens its own empty screen; no preview controls or external links.
+assert "() -> open(Page.APPEARANCE)" in hub
+assert "if (page == Page.HOME) home(context);" in hub
+assert not any(token in hub for token in (
+    "Browser.openUrl", "https://", "private void preview(", "private void group(",
+    "hg_hub_ghost", "hg_hub_spy", "hg_hub_filters", "hg_hub_source",
+    "hg_hub_docs", "hg_hub_custom_"))
+for bucket, appearance in (("values", "Appearance"), ("values-ru", "Внешний вид")):
+    hub_keys = {x.get("name"): x.text for x in
+                ET.parse(src / f"res/{bucket}/hundredgram_hub.xml").getroot()}
+    expected = {"hg_hub_categories", "hg_hub_version", "hg_hub_plugins", "hg_hub_appearance"}
+    if bucket == "values":
+        expected.add("hg_hub_name")
+    assert set(hub_keys) == expected
+    assert hub_keys["hg_hub_appearance"] == appearance
 for bucket in ("values", "values-ru"):
     strings = ET.parse(src / f"res/{bucket}/hg_plugins.xml").getroot()
     keys = [v.get("name") for v in strings]
@@ -58,4 +66,4 @@ assert "DraftPicker.show(this" in manager
 assert "DraftPicker.insertAtCursor(trial, value)" in manager and "trial.setSaveEnabled(false)" in manager
 assert not any(x in manager for x in ("addJavascriptInterface", "WebView(", "DexClassLoader", "MessagesController", "ConnectionsManager", "MANAGE_EXTERNAL_STORAGE", "takePersistableUriPermission"))
 ET.parse(src / "res/drawable/hg_plugin_mark.xml")
-print("100gram manager integration contract passed: 3 hub entries, private manager, EN/RU resources, SAF/link review and local-only effects.")
+print("100gram manager integration contract passed: authenticated-only two-row hub, private manager, EN/RU resources, SAF/link review and local-only effects.")

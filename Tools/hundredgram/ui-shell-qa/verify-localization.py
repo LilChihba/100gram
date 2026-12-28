@@ -235,7 +235,7 @@ def run_production_lookup(assets, default, ru, ids):
     java += [
         ' c.locale("ru-RU"); c.cloud(true); c.override("HgNavModEntry", "External 100gram");',
         f' eq("External 100gram", LocaleController.getString(0x{ids["HgNavModEntry"]:08x}));',
-        f' eq({quote(ru["hg_hub_ghost"])}, LocaleController.getString(0x{ids["hg_hub_ghost"]:08x}));',
+        f' eq({quote(ru["hg_hub_appearance"])}, LocaleController.getString(0x{ids["hg_hub_appearance"]:08x}));',
         ' c.override("hg_hub_version", "External %1$s");',
         f' eq("External 1.2.3", LocaleController.formatString(0x{ids["hg_hub_version"]:08x}, "1.2.3"));',
         ' c.cloud(false);',
