@@ -442,6 +442,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private Paint actionBarBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ActionBarPopupWindow scrimPopupWindow;
     private Theme.ResourcesProvider resourcesProvider;
+    // The local profile provider follows peer/backdrop and theme changes on every color lookup.
+    // Keep resourcesProvider itself as the original chat/provider handle for custom-theme windows.
+    private final Theme.ResourcesProvider profileSurfaceColors = new Theme.ResourcesProvider() {
+        @Override public int getColor(int key) {
+            return HundredGramGraphitePalette.profileColor(
+                    isHundredGramUserProfile(), peerColor != null || getBackdropProgress() > 0f,
+                    resourcesProvider, key);
+        }
+
+        @Override public Theme.ResourcesProvider getWindowsProvider() {
+            return Theme.getWindowsProvider(resourcesProvider);
+        }
+    };
 
     private int overlayCountVisible;
 
@@ -1598,7 +1611,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private void drawBackdropCard(Canvas canvas, View list, RectF rect, float topRadius, float bottomRadius, float alpha) {
         final float colored = getBackdropProgress();
         if (colored < 1f) {
-            RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha * (1f - colored), resourcesProvider);
+            // This is the actual rounded card paint (including the phone/bio/username/ID/birthday info
+            // section). Passing the raw chat provider bypassed the local profile palette entirely.
+            RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius,
+                    alpha * (1f - colored), getResourceProvider());
         }
         if (colored > 0f && fragmentView != null) {
             // the picture stays where the background is: the list's place in the screen, scrolled pages and swipes too
@@ -12878,6 +12894,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private void updatedPeerColor() {
         adaptedColors.clear();
         if (topView != null) {
+            if (isHundredGramUserProfile() && HundredGramGraphitePalette.applies(resourcesProvider)
+                    && !isPulledDown && currentExpandAnimatorValue <= 0f) {
+                // Use the graphite underlay only as a neutral peer returns; a colored peer keeps
+                // the native base beneath its animated gradient.
+                topView.setBackgroundColor(HundredGramGraphitePalette.profileColor(true,
+                        peerColor != null, resourcesProvider, Theme.key_windowBackgroundGray));
+            }
             topView.setBackgroundColorId(peerColor, true);
         }
         if (onlineTextView != null) {
@@ -13350,10 +13373,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         updateAutoDeleteItem();
     }
 
+    private boolean isHundredGramUserProfile() {
+        return userId != 0 && chatId == 0 && !isTopic && !isBot && !isSettings();
+    }
+
     @Override
     public Theme.ResourcesProvider getResourceProvider() {
-        // Only the local home profile; per-peer colors and chat-derived themes stay untouched.
-        return hasMainTabs ? HundredGramGraphitePalette.settings(resourcesProvider) : resourcesProvider;
+        // Keep explicit chat-derived providers authoritative; both the home and ordinary public user
+        // profile use the same local dynamic palette when no such provider was supplied.
+        return resourcesProvider != null || !isHundredGramUserProfile() ? resourcesProvider : profileSurfaceColors;
     }
 
     public int getThemedColor(int key) {
@@ -17884,7 +17912,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             themeDelegateThemeColors();
             updateThemeColorsExtra();
             applyProfileHeaderColors();
-            if (hasMainTabs && HundredGramGraphitePalette.applies(resourcesProvider) && !isPulledDown && topView != null && peerColor == null) {
+            if (isHundredGramUserProfile() && HundredGramGraphitePalette.applies(resourcesProvider)
+                    && !isPulledDown && topView != null && peerColor == null && getBackdropProgress() <= 0f) {
                 topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
                 if (listView != null) listView.invalidate();
             }
