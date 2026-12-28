@@ -1,15 +1,19 @@
-# 100gram для Android
+# 100Gram для Android
 
-![Оригинальный знак 100gram](docs/hundredgram-mark.svg)
+![Иконка 100Gram](TMessagesProj/src/main/res/mipmap-xxxhdpi/hundredgram_launcher.png)
 
-100gram — независимый экспериментальный клиент на исходной базе Telegram для Android. Его собственный менеджер устанавливает небольшие локальные плагины из файла или по ссылке на GitHub. Это не официальный Telegram и не сборка AyuGram/exteraGram.
+100Gram — независимый экспериментальный клиент на исходной базе Telegram для Android. После входа в аккаунт его собственный менеджер («Настройки» → «Настройки 100Gram» → «Плагины») устанавливает небольшие локальные плагины из файла или по поддерживаемой ссылке на GitHub. Формат `.100gram` содержит только локальные текстовые карточки и шаблоны для ручной вставки, а не исполняемый код. Это не официальный Telegram и не сборка AyuGram/exteraGram.
 
 - [Формат плагинов, возможности и установка](docs/100gram-plugins-ru.md)
 - [Примеры файлов .100gram](examples/)
+- [Сборка 100Gram Standalone с собственными параметрами API](Tools/hundredgram/BUILDING.md)
+- [Календарь регистрации: точный месяц, оценка и добровольный внешний запрос](docs/100gram-registration-estimate.md)
 
 ---
 
 ## Оригинальный проект: Telegram messenger for Android
+
+> Следующий раздел сохранён для атрибуции исходной базы. Приведённые там инструкции и демонстрационные параметры Telegram не предназначены для сборки 100Gram. Для этого клиента используй [отдельное руководство](Tools/hundredgram/BUILDING.md): собственные API-параметры передаются через переменные окружения, клиентский Firebase JSON и ключи подписи остаются вне публичного checkout.
 
 [Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
 The upstream repository contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).

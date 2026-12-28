@@ -1,13 +1,13 @@
 # Account registration tooltip: data and limits
 
-The calendar first displays the official registration month, when Telegram already provided a valid month for the peer. No query or separate service is initiated. When absent, a local estimate is possible only for a supported statistical band; all other IDs show unavailable. The date is never presented as exact when inferred.
+The 100Gram calendar first uses the official registration month, when Telegram already provided a valid month for the peer. When absent, a local estimate is possible only within a supported statistical band. Opening a profile and tapping a calendar with an official or local date do not initiate an external lookup. If neither source has a date, the calendar discloses the external provider and the data it receives; only a deliberate tap on that disclosed action can request an external estimate. There is no automatic profile-open query or follow-up confirmation modal. The bot result is an approximate month/year, not an official or exact date; failures remain unavailable and are not retried automatically. See [manual lookup](../Tools/hundredgram/registration-date/manual_lookup.md).
 
 ## Public source and license
 
 * [Jobians/telegram-id-age, pinned revision b7fd87456c1f76a026cd5c71fe7a9e7b2cf4d014](https://github.com/jobians/telegram-id-age/tree/b7fd87456c1f76a026cd5c71fe7a9e7b2cf4d014). The package manifest and README declare MIT, copyright 2025 JOBIANSTECHIE.
 * The source documents collecting Telegram `MessageActionContactSignUp` events. These are signup notifications, not a guaranteed account creation date. ID allocation is not strictly chronological, particularly for later accounts. The sample is small and biased; it is not representative of all accounts.
 
-Only anonymous, aggregated bands rounded to multiples of one million IDs and calendar months are bundled. The app contains no original ID/date pairs, identities, names, sessions, bot integrations, remote queries or raw source dataset. We do not execute the upstream collector.
+Only anonymous, aggregated bands rounded to multiples of one million IDs and calendar months are bundled. The bundled local aggregate contains no original ID/date pairs, identities, names, sessions or raw source dataset. We do not execute the upstream collector. The separate disclosed external lookup is not part of this aggregate; its results are not bundled, persisted or used to train the local model.
 
 ## Conservative calibration
 
@@ -41,16 +41,16 @@ The post-filter holdout figures reuse the calibration set to identify bad blocks
 
 The current 87 disjoint aggregate bands cover 1,957 million possible numeric ID values, not an estimated count or proportion of actual Telegram accounts. A particularly large unsupported interval is **369 million (inclusive) to 5,023 million (exclusive)**. The nearby reliable model bins correspond to February 2017 and December 2021; this does not establish a registration date for any account in the interval, including spring 2017. Accounts in gaps elsewhere are likewise unsupported. The app deliberately refuses to extrapolate over these gaps.
 
-The [official Telegram action-bar documentation](https://core.telegram.org/api/action-bar#account-information) describes registration-month metadata for first-contact information. The [TDLib account-info reference](https://core.telegram.org/tdlib/docs/classtd_1_1td__api_1_1account_info.html) also permits unknown month/year values. Its absence is normal; 100gram never initiates a contact or extra lookup to obtain it.
+The [official Telegram action-bar documentation](https://core.telegram.org/api/action-bar#account-information) describes registration-month metadata for first-contact information. The [TDLib account-info reference](https://core.telegram.org/tdlib/docs/classtd_1_1td__api_1_1account_info.html) also permits unknown month/year values. Its absence is normal; 100Gram never initiates a contact or automatic lookup to obtain it. The optional external estimate is a separate, deliberately activated action only when the official and local results are both unavailable.
 
 A further public-source review found no new independent, suitably licensed user-account calibration covering the missing years:
 
 * [AmanoTeam/python-getids](https://github.com/AmanoTeam/python-getids) and [SantiiRepair/tdage](https://github.com/SantiiRepair/tdage) are MIT utilities based on the small historical anchor table. Their observations within the large gap were already represented in the pinned source; adopting them would not provide independent validation or fill the gap.
 * [dizzycoder1112/telegram-user-creation-date-estimate](https://github.com/dizzycoder1112/telegram-user-creation-date-estimate) uses the same inherited table. [lastochkin-group/telegram-account-age-estimator](https://github.com/lastochkin-group/telegram-account-age-estimator) supplied no independent gap observations or explicit reusable dataset license.
 * [TGScope's channel-ID research](https://tgscope.io/rnd/telegram-channel-id-clock) concerns a different identifier namespace, not user registration. Message archives provide evidence that an account existed by a given date, not the month it was created.
-* Public descriptions of remote registration-date services and bot interfaces do not provide a compatible independently verifiable aggregate calibration artifact. We neither query such services nor import their data.
+* Public descriptions of remote registration-date services and bot interfaces do not provide a compatible independently verifiable aggregate calibration artifact. Such services are not independent calibration datasets and their responses are not imported into the local aggregate. An explicitly activated external estimate is a separate runtime feature.
 
-A future expansion requires genuinely independent, permissively licensed calibration aggregates with documented provenance, enough observations per interval, and holdout error checks. Raw personal account data and guesses from private profiles are not inputs. Until then, the current exact/approximate/unavailable behavior remains unchanged.
+A future expansion requires genuinely independent, permissively licensed calibration aggregates with documented provenance, enough observations per interval, and holdout error checks. Raw personal account data and guesses from private profiles are not inputs. Until then, the local aggregate continues to return only a supported estimate or unavailable; any separately requested external value is labelled approximate.
 
 ## MIT attribution and notice
 
