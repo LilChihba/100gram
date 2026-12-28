@@ -11,19 +11,19 @@ assert not (ui / "HundredGramFeedPlaceholder.java").exists()
 pager = (ui / "ViewPagerActivity.java").read_text()
 launch = (ui / "LaunchActivity.java").read_text()
 
-keys = ["HgNavChats", "HgNavSettings", "HgNavProfile"]
+keys = ["HgNavChats", "HgNavContacts", "HgNavSettings", "HgNavProfile"]
 for bucket, labels in [
-    ("values", ["Chats", "Settings", "Profile"]),
-    ("values-ru", ["Чаты", "Настройки", "Профиль"]),
+    ("values", ["Chats", "Contacts", "Settings", "Profile"]),
+    ("values-ru", ["Чаты", "Контакты", "Настройки", "Профиль"]),
 ]:
     values = {s.get("name"): s.text for s in ET.parse(root / f"res/{bucket}/ui_navigation.xml").getroot()}
     assert [values[k] for k in keys] == labels
     assert set(re.findall(r"R\.string\.(HgNav\w+)", shell)) <= values.keys()
     assert "HgNavFeed" not in values and "HgNavFeedEmpty" not in values
-assert "TABS_COUNT = 3" in shell
-assert "INDEX_CHATS = 0, INDEX_SETTINGS = 1, INDEX_PROFILE = 2" in shell
+assert "TABS_COUNT = 4" in shell
+assert "INDEX_CHATS = 0, INDEX_CONTACTS = 1, INDEX_SETTINGS = 2, INDEX_PROFILE = 3" in shell
 assert "tabs = new GlassTabView[TABS_COUNT]" in shell
-assert "int[] labels = {R.string.HgNavChats, R.string.HgNavSettings, R.string.HgNavProfile}" in shell
+assert "int[] labels = {R.string.HgNavChats, R.string.HgNavContacts, R.string.HgNavSettings, R.string.HgNavProfile}" in shell
 assert "for (int visualPosition = 0; visualPosition < TABS_COUNT; visualPosition++)" in shell
 assert "return TABS_COUNT;" in shell
 assert "rtlTabs ? TABS_COUNT - 1 - index : index" in shell
@@ -35,9 +35,15 @@ assert "selectTab(viewPager.getCurrentPosition(), false)" in shell
 assert "initialFragmentPosition = viewPager.getCurrentPosition()" in pager
 assert "viewPager.setPosition(initialFragmentPosition)" in pager
 routes = shell[shell.index("BaseFragment createBaseFragmentAt"):shell.index("public void setTabsVisibleByTab")]
-for source, dest in [("INDEX_CHATS", "DialogsActivity"),
+for source, dest in [("INDEX_CHATS", "DialogsActivity"), ("INDEX_CONTACTS", "ContactsActivity"),
                      ("INDEX_SETTINGS", "SettingsActivity"), ("INDEX_PROFILE", "ProfileActivity")]:
     assert re.search(r"position == indexToPosition\(" + source + r"\)\) \{[^}]*new " + dest + r"\(", routes)
+assert 'args.putBoolean("needPhonebook", true)' in routes
+assert 'args.putBoolean("needFinishFragment", false)' in routes
+assert "TabAnimation.CONTACTS" in shell and "setOnLongClickListener(this::openContactsSelector)" in shell
+assert "new NewContactBottomSheet(this, getContext()).show()" in shell and "presentFragment(new CallLogActivity(args))" in shell
+assert "ContactsController.hasContactsPermission()" in shell and ".add(NotificationCenter.contactsPermissionBadgeCheck)" in shell
+assert "syncContacts && !hasPermission" in shell and 'showPermissionBadge ? "!" : null' in shell
 assert "getClientUserId()" in routes and 'args.putBoolean("my_profile", true)' in routes
 assert "GlassTabView.createAvatar" in shell and "getMainUnreadCount()" in shell
 assert "updateUserAvatar(currentAccount)" in shell
@@ -45,9 +51,10 @@ assert "tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, nav
 assert "view.setContentDescription" in shell and "tab.setSelected(selected);" in shell
 for value in ["new NewsActivity(", "callsTabShown()", "newsFeedAllowed()", "INDEX_FEED", "HgNavFeed", "HundredGramFeedPlaceholder", "TabAnimation.NEWS"]:
     assert value not in shell
+assert "new CallLogActivity(" not in routes
 dialogs = (ui / "DialogsActivity.java").read_text()
 calls = (ui / "CallLogActivity.java").read_text()
 assert "presentFragment(new ContactsActivity(null))" in dialogs and "presentFragment(new CallLogActivity())" in dialogs
 assert "GroupCallShowInMainTabs" not in calls and "HideCallTab" not in calls
 assert re.search(r"if \(!UserConfig.getInstance\(currentAccount\).isClientActivated\(\)\) \{\s*actionBarLayout.addFragmentToStack\(getClientNotActivatedFragment\(\),[^;]+;\s*\} else \{\s*MainTabsActivity", launch)
-print("100gram navigation contract passed: 3 live pager routes, 2 locales, restored selection and Back, auth branch, genuine profile, preserved Calls/Contacts, insets and accessibility.")
+print("100gram navigation contract passed: 4 live pager routes, 2 locales, restored selection and Back, auth branch, genuine profile, preserved Calls/Contacts, insets and accessibility.")
