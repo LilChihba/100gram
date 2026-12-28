@@ -19,6 +19,14 @@ sudo chmod a+rw /dev/kvm
 ulimit -c 0
 export ANDROID_SERIAL=emulator-5560
 adb start-server
+# Prefer the supported direct software renderer when this installed emulator advertises it.
+# No production renderer shortcut; the actual framework/app still draws every pixel.
+gpu_help="$("$emu" -help-gpu 2>&1 || true)"
+gpu_mode=swiftshader_indirect
+if grep -Eq '(^|[[:space:],])swiftshader([[:space:],:)]|$)' <<<"$gpu_help"; then
+  gpu_mode=swiftshader
+fi
+echo "Disposable Android emulator GPU backend: $gpu_mode"
 
 emu_pid=
 name=
@@ -57,7 +65,7 @@ start_avd() {
   fi
   name="hg-ui-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$scenario-$attempt"
   echo no | avdmanager create avd --name "$name" --package 'system-images;android-33;default;x86_64' --device 'pixel_2' || return 90
-  "$emu" -avd "$name" -port 5560 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 3072 -cores 2 > "$RUNNER_TEMP/hg-qemu-$scenario-$attempt.log" 2>&1 &
+  "$emu" -avd "$name" -port 5560 -no-window -no-snapshot -no-boot-anim -no-audio -gpu "$gpu_mode" -memory 3072 -cores 2 > "$RUNNER_TEMP/hg-qemu-$scenario-$attempt.log" 2>&1 &
   emu_pid=$!
   timeout 240 adb -s "$ANDROID_SERIAL" wait-for-device || return 86
   for i in {1..100}; do
@@ -83,6 +91,34 @@ run_stage() {
       python3 Tools/hundredgram/ui-shell-qa/smoke.py --stage "$stage" --serial "$ANDROID_SERIAL" --avd "$name" --apk "$HG_LAB_APK" --probe-apk "$probe_apk" --out "$RUNNER_TEMP/hg-ui" || rc=$?
     fi
     qrc=0
+    if [[ $rc -eq 87 ]]; then
+      # UIAutomator timed out while immediate ADB get-state still said device.
+      # Old exact logs showed subsequent QEMU SIGSEGV. Prove a host fault before
+      # stopping QEMU ourselves; a live/reachable hierarchy stall stays RED.
+      local consecutive_offline=0
+      echo "Reachable UIAutomator timeout; checking host process and transport before cleanup."
+      for _ in {1..10}; do
+        if [[ -n "$emu_pid" ]] && ! kill -0 "$emu_pid" 2>/dev/null; then
+          wait "$emu_pid" || qrc=$?
+          emu_pid=
+          break
+        fi
+        if [[ "$(timeout 4 adb -s "$ANDROID_SERIAL" get-state 2>/dev/null || true)" != device ]]; then
+          consecutive_offline=$((consecutive_offline+1))
+        else
+          consecutive_offline=0
+        fi
+        if (( consecutive_offline >= 2 )); then break; fi
+        sleep 2
+      done
+      if [[ $qrc -eq 139 || $consecutive_offline -ge 2 ]]; then
+        rc=86
+        echo "Confirmed host SIGSEGV/transport loss after hierarchy timeout (qrc=$qrc, offline checks=$consecutive_offline)."
+      else
+        rc=1
+        echo "Unresolved hierarchy timeout, no confirmed host SIGSEGV/transport loss; no retry."
+      fi
+    fi
     if [[ $rc -eq 86 ]]; then
       # Python only returns 86 after explicit adb transport errors or a timed-out
       # command followed by confirmed unreachability. Boot wait may also lose transport.
@@ -116,6 +152,8 @@ case "${HG_UI_SUITE:-all}" in
   # for QR/calendar layout and music. Full peer/rich signed-style relaunch is an
   # exploratory authless fixture with known failures, not marked as passed here.
   release-v9) stages=(entry manager component-probe profile-empty profile-estimate dark navigation light accent large-ru rtl-ar) ;;
+  # Targeted follow-up of the inherited search Back fix and confirmed QEMU host faults.
+  release-back-recheck) stages=(dark navigation light accent) ;;
   v3-recheck) stages=(profile-metadata dark navigation light accent large-ru) ;;
   *) echo "Invalid scenario selection"; exit 90 ;;
 esac

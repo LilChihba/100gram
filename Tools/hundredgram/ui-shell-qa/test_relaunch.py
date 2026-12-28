@@ -36,6 +36,15 @@ class RelaunchTest(unittest.TestCase):
 
     @patch.object(smoke.Lab,"device_reachable",return_value=True)
     @patch.object(smoke.Lab,"run")
+    @patch("smoke.sp.run", side_effect=sp.TimeoutExpired("UIAutomator",30))
+    def test_reachable_uiautomator_timeout_is_explicit_host_check_not_inplace_retry(self, run, read, reachable):
+        with self.assertRaisesRegex(smoke.HierarchyTimeout,"ADB immediately appeared reachable"):
+            self.lab.screen()
+        self.assertEqual(run.call_count,1)
+        read.assert_not_called()
+
+    @patch.object(smoke.Lab,"device_reachable",return_value=True)
+    @patch.object(smoke.Lab,"run")
     @patch("smoke.sp.run", return_value=sp.CompletedProcess([],1,b"unexpected failure"))
     def test_dump_failure_with_live_device_is_not_transport(self, run, read, reachable):
         with self.assertRaisesRegex(RuntimeError,"Unexpected UIAutomator response") as err:
@@ -138,6 +147,14 @@ class IndependentStagesTest(unittest.TestCase):
         lab.profile_metadata.assert_called_once()
         lab.nav.assert_not_called()
 
+    def test_reachable_hierarchy_timeout_skips_unsafe_diagnostic(self):
+        lab=self.lab()
+        lab.a.stage="manager"
+        lab.plugins.side_effect=smoke.HierarchyTimeout("host must check QEMU")
+        with self.assertRaises(smoke.HierarchyTimeout):
+            lab.run_tests()
+        lab.capture.assert_not_called()
+
     def test_transport_loss_is_distinct_from_app_assertion(self):
         lab = self.lab()
         lab.a.stage = "manager"
@@ -146,6 +163,54 @@ class IndependentStagesTest(unittest.TestCase):
             lab.run_tests()
         lab.capture.assert_not_called()
 
+
+class SearchBackSafetyTest(unittest.TestCase):
+    def state(self, *, focus=True, root=False, active=True, close=True, ime=False):
+        return dict(app_focus=focus,root_tabs=root,search_active=active,close_icon=close,ime=ime)
+
+    def lab(self, observations):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.search_observation=Mock(side_effect=observations)
+        lab.exact_app_focus=Mock(return_value=True)
+        lab.back=Mock()
+        lab.capture=Mock()
+        return lab
+
+    @patch("smoke.time.sleep")
+    def test_keyboard_then_search_two_backs_only_after_active_state(self, pause):
+        keyboard=self.state(ime=True)
+        search=self.state()
+        root=self.state(root=True,active=False,close=False)
+        lab=self.lab([keyboard,search,search,search,root])
+        with contextlib.redirect_stdout(io.StringIO()):
+            lab.restore_root_after_search("search-dark","Search Chats")
+        self.assertEqual(lab.back.call_count,2)
+        lab.capture.assert_called_once_with("search-dark-after-back")
+
+    @patch("smoke.time.sleep")
+    def test_first_back_may_restore_root_without_second_press(self, pause):
+        lab=self.lab([self.state(ime=True),self.state(root=True,active=False,close=False)])
+        with contextlib.redirect_stdout(io.StringIO()):
+            lab.restore_root_after_search("search-dark","Search Chats")
+        lab.back.assert_called_once()
+        lab.capture.assert_called_once_with("search-dark-after-back")
+
+    @patch("smoke.time.sleep")
+    def test_app_focus_loss_prevents_any_extra_press(self, pause):
+        lab=self.lab([self.state(ime=True),self.state(focus=False,active=False,close=False)])
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError,"refusing another Back"):
+            lab.restore_root_after_search("search-dark","Search Chats")
+        lab.back.assert_called_once()
+        lab.capture.assert_not_called()
+
+    @patch("smoke.time.sleep")
+    def test_refuses_ambiguous_second_back_after_keyboard_dismissal(self, pause):
+        search=self.state()
+        lab=self.lab([self.state(ime=True),search,search,self.state(active=False,close=False)])
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError,"ambiguous additional Back"):
+            lab.restore_root_after_search("search-dark","Search Chats")
+        lab.back.assert_called_once()
+        lab.capture.assert_not_called()
 
 class MetadataFixtureTest(unittest.TestCase):
     def test_local_fixture_has_public_metadata_only(self):

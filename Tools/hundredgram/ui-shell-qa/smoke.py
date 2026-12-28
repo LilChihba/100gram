@@ -132,6 +132,9 @@ class TransportError(RuntimeError):
     """The specific disposable emulator became unreachable, not a UI assertion."""
 
 
+class HierarchyTimeout(RuntimeError):
+    """UIAutomator timed out while ADB still appeared reachable; host must confirm fault."""
+
 
 class IsolationError(RuntimeError):
     """Do not continue with other scenarios after unverified setup/reset."""
@@ -175,7 +178,9 @@ class Lab:
             except sp.TimeoutExpired as err:
                 if not self.device_reachable():
                     raise TransportError("UIAutomator timed out and isolated device is unreachable") from err
-                raise
+                # The last get-state may briefly say device before QEMU crashes.
+                # Do not retry or take a diagnostic on this possibly dying AVD.
+                raise HierarchyTimeout("UIAutomator dump timed out after 30s; ADB immediately appeared reachable") from err
             message = dump.stdout.decode(errors="replace").lower()
             if "null root node" in message:
                 if attempt < 4:
@@ -512,17 +517,116 @@ class Lab:
         check((graphite > .35 and surface > .04 and header > .15) if expect else graphite < .30,
               name + (" did not use neutral graphite surfaces/header" if expect else " unexpectedly uses default graphite"))
 
+    def exact_app_focus(self):
+        # Only a boolean from the isolated emulator; never print any window records.
+        return any(re.search(r"\b"+re.escape(PKG)+r"/",line) for line in
+                   self.shell("dumpsys","window").splitlines() if "mCurrentFocus=" in line)
+
+    def search_observation(self,search):
+        state={"app_focus":self.exact_app_focus(),"root_tabs":False,
+               "search_active":False,"close_icon":False,"ime":False}
+        if not state["app_focus"]:
+            return state
+        tree=self.screen()
+        roots=[]
+        for label in self.TAB_NAMES:
+            candidates=[(b,n) for b,n in self.nodes(label,tree)
+                        if b[1]>self.viewport[3]*.62 and n.get("clickable")=="true" and n.get("package")==PKG]
+            roots.append(candidates)
+        state["root_tabs"]=all(roots) and any(n.get("selected")=="true" for b,n in roots[self.CHATS])
+        # Keyboard visibility from native IME state, not the mere existence of a configured keyboard.
+        input_state=self.shell("dumpsys","input_method")
+        shown=re.findall(r"\bmInputShown=(true|false)\b",input_state,re.I)
+        if shown:
+            state["ime"]=shown[-1].lower()=="true"
+        else:
+            state["ime"]=any("inputmethod" in n.get("package","").lower() for n in tree.iter("node"))
+        fields=self.nodes(search,tree)
+        if fields:
+            field=max(fields,key=lambda p:(p[0][3]-p[0][1])*(p[0][2]-p[0][0]))
+            rect,edit=field
+            focused=any(n.get("focused")=="true" and "EditText" in n.get("class","") for _,n in fields)
+            # FragmentSearchField's native clickable close ImageView has no label.
+            # It is GONE in idle root. Only examine this search bar's right end.
+            center_y=(rect[1]+rect[3])/2
+            for n in tree.iter("node"):
+                if n.get("package")!=PKG or n.get("class")!="android.widget.ImageView" or n.get("clickable")!="true":
+                    continue
+                q=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+                if len(q)==4 and q[0]<q[2] and q[1]<q[3] and (q[0]+q[2])/2>self.viewport[2]*.75 and abs((q[1]+q[3])/2-center_y)<max(16,(rect[3]-rect[1])*.55):
+                    state["close_icon"]=True
+                    break
+            state["search_active"]=not state["root_tabs"] and (focused or state["close_icon"] or state["ime"])
+        return state
+
+    @staticmethod
+    def returned_root(state):
+        return state["app_focus"] and state["root_tabs"] and not state["ime"] and not state["close_icon"]
+
+    def wait_search_settle(self,search,*,keyboard_consumption_can_need_second_back):
+        # Wait between Back presses, never drive a transitional/missing root by spamming Back.
+        until=time.monotonic()+10
+        stable_search=0
+        while time.monotonic()<until:
+            state=self.search_observation(search)
+            if not state["app_focus"]:
+                print("Search Back focus lost",state,flush=True)
+                raise RuntimeError("Search Back left the isolated app; refusing another Back")
+            if self.returned_root(state):
+                return state
+            if (keyboard_consumption_can_need_second_back and not state["ime"]
+                    and state["search_active"] and not state["root_tabs"]):
+                stable_search+=1
+                if stable_search>=2:
+                    return state
+            else:
+                stable_search=0
+            time.sleep(.65)
+        print("Search Back settle timeout state",state,flush=True)
+        raise RuntimeError("Back did not restore root Chats after embedded search within settle deadline")
+
+    def restore_root_after_search(self,name,search):
+        before=self.search_observation(search)
+        print(name,"before Back",before,flush=True)
+        check(before["app_focus"] and before["search_active"] and not before["root_tabs"],
+              "No verified focused native search before Back")
+        check(self.exact_app_focus(),"Search lost app foreground before Back")
+        self.back()
+        after=self.wait_search_settle(search,keyboard_consumption_can_need_second_back=before["ime"])
+        print(name,"after first Back settled",after,flush=True)
+        if not self.returned_root(after):
+            # One additional Back is allowed ONLY if the first consumed the actual
+            # keyboard, and native search remains visibly active. No third Back.
+            fresh=self.search_observation(search)
+            if not fresh["app_focus"]:
+                print("Search Back focus lost before possible second press",fresh,flush=True)
+                raise RuntimeError("Search Back left the isolated app; refusing another Back")
+            if self.returned_root(fresh):
+                after=fresh
+            else:
+                check(before["ime"] and not fresh["ime"] and fresh["search_active"] and not fresh["root_tabs"],
+                      "Refusing ambiguous additional Back")
+                check(self.exact_app_focus(),"Search lost app foreground before second Back")
+                self.back()
+                after=self.wait_search_settle(search,keyboard_consumption_can_need_second_back=False)
+                print(name,"after second Back settled",after,flush=True)
+        check(self.returned_root(after),"Back did not restore exact focused root Chats")
+        check(self.exact_app_focus(),"App lost foreground before post-Back screenshot")
+        self.capture(name+"-after-back")
+        print("PASS search Back restored exact root Chats, selected tab and hidden IME",flush=True)
+
     def verify_root_search(self,name,*,expect):
         # Native embedded root search, no text entered and no real query.
         search=r"Search Chats|Поиск чатов|Search|Поиск"
+        check(self.exact_app_focus(),"Search refused outside isolated app foreground")
         self.tap(search)
-        deadline=time.monotonic()+15
+        deadline=time.monotonic()+18
         while time.monotonic()<deadline:
-            tree=self.screen()
-            bottom_tabs=[b for b,n in self.nodes(self.TAB_NAMES[self.CHATS],tree) if b[1] > self.viewport[3]*.62]
-            if self.nodes(search,tree) and not bottom_tabs:
+            state=self.search_observation(search)
+            check(state["app_focus"],"Search open left isolated app")
+            if state["search_active"] and not state["root_tabs"]:
                 break
-            time.sleep(.35)
+            time.sleep(.4)
         else:
             raise RuntimeError("Embedded native Chats search did not become visible")
         self.capture(name)
@@ -533,12 +637,7 @@ class Lab:
         print(name, "#181818 search canvas share %.3f, header %.3f" % (ratio,header),flush=True)
         check((ratio>.35 and header>.15) if expect else ratio<.30,
               name+" did not preserve the intended search canvas/header")
-        for _ in range(3):
-            self.back()
-            if any(b[1]>self.viewport[3]*.62 for b,n in self.nodes(self.TAB_NAMES[self.CHATS])):
-                break
-        else:
-            raise RuntimeError("Back did not restore root Chats after embedded search")
+        self.restore_root_after_search(name,search)
 
     @staticmethod
     def tab_color_counts(raw, rect, scale, *, selected, avatar=False):
@@ -1229,7 +1328,7 @@ class Lab:
     def isolated_setup(self, setup, **kwargs):
         try:
             setup(**kwargs)
-        except TransportError:
+        except (TransportError,HierarchyTimeout):
             raise
         except (RuntimeError, ET.ParseError, sp.SubprocessError) as err:
             raise IsolationError(str(err)) from err
@@ -1264,7 +1363,7 @@ class Lab:
                     self.await_initial_ui(options)  # Launch/render failure belongs to this scenario.
                 exercise()
                 print("PASS isolated scenario:",label,flush=True)
-            except (TransportError,IsolationError):
+            except (TransportError,IsolationError,HierarchyTimeout):
                 raise
             except (RuntimeError, ET.ParseError, sp.SubprocessError) as err:
                 failures.append(label)
@@ -1290,6 +1389,9 @@ if __name__ == "__main__":
     except TransportError as err:
         print("EMULATOR_TRANSPORT_LOST:", err, file=sys.stderr)
         sys.exit(86)
+    except HierarchyTimeout as err:
+        print("UIAUTOMATOR_TIMEOUT_REACHABLE:", err, file=sys.stderr)
+        sys.exit(87)
     except IsolationError as err:
         print("FATAL_ISOLATION_SETUP:", err, file=sys.stderr)
         sys.exit(90)
