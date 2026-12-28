@@ -1,0 +1,29 @@
+// Opt-in Android client configuration ONLY. No service-account/private key data.
+import groovy.json.JsonSlurper
+
+def supplied = providers.environmentVariable('HUNDREDGRAM_FIREBASE_JSON').getOrElse('').trim()
+if (!supplied.isEmpty()) {
+    def cfg = new File(supplied)
+    if (!cfg.isAbsolute() || !cfg.isFile() || cfg.length() > 262144 ||
+            cfg.canonicalFile.toPath().startsWith(rootProject.projectDir.canonicalFile.toPath())) {
+        throw new GradleException('Use an app-owned Firebase Android client JSON outside the public checkout.')
+    }
+    def json = new JsonSlurper().parse(cfg)
+    def owner = APP_PACKAGE + '.web'
+    def client = json.client?.find { it.client_info?.android_client_info?.package_name == owner }
+    def apiKey = client?.api_key?.find { it.current_key }?.current_key
+    def appId = client?.client_info?.mobilesdk_app_id
+    def sender = json.project_info?.project_number?.toString()
+    def project = json.project_info?.project_id
+    if (json.private_key || !client || !(appId ==~ /1:[0-9]+:android:[a-fA-F0-9]+/) ||
+            !(sender ==~ /[0-9]+/) || !appId.startsWith('1:' + sender + ':android:') ||
+            !(apiKey ==~ /[A-Za-z0-9_-]{20,128}/) || !(project ==~ /[a-z][a-z0-9-]{3,62}/)) {
+        throw new GradleException('Invalid app-owned Firebase client configuration for the 100gram standalone application ID.')
+    }
+    android.defaultConfig {
+        resValue 'string', 'google_app_id', appId
+        resValue 'string', 'gcm_defaultSenderId', sender
+        resValue 'string', 'google_api_key', apiKey
+        resValue 'string', 'project_id', project
+    }
+}
