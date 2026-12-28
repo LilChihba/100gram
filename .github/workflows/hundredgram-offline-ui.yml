@@ -1,0 +1,67 @@
+name: 100gram offline Android UI
+on:
+  push:
+    branches: [integration/ui-shell-v2, feat/ui-shell-emulator-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hg-offline-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    if: github.repository == 'LilChihba/100gram'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 165
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Pinned native source + runner disk
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h .
+          git submodule update --init --recursive --depth=1 --jobs=4
+          if git submodule status --recursive | grep -Eq '^[-+U]'; then echo 'Missing or mismatched native checkout'; exit 1; fi
+      - name: Install build dependencies (public SDK only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          for tool in platforms\;android-36 build-tools\;36.0.0 cmake\;3.22.1 ndk\;27.2.12479018; do
+            sdkmanager --install "$tool"
+          done
+      - name: Build x86_64 Plugin Lab (fresh runner debug key; never upload APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset HUNDREDGRAM_API_ID HUNDREDGRAM_API_HASH HUNDREDGRAM_FIREBASE_JSON
+          bash gradlew --no-daemon --max-workers=3 :TMessagesProj_AppStandalone:assembleAfatDebug -PhundredgramAbi=x86_64
+          mapfile -t apk < <(find TMessagesProj_AppStandalone/build/outputs/apk/afat/debug -type f -name '*.apk')
+          [[ ${#apk[@]} -eq 1 ]]
+          echo "HG_LAB_APK=$PWD/${apk[0]}" >> "$GITHUB_ENV"
+          df -h .
+      - name: Disposable offline emulator (no login or user data)
+        shell: bash
+        timeout-minutes: 28
+        run: bash Tools/hundredgram/ui-shell-qa/ci-emulator.sh
+      - name: Upload only allowlisted synthetic UI screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: synthetic-ui-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/hg-ui/onboarding.png
+            ${{ runner.temp }}/hg-ui/tabs.png
+            ${{ runner.temp }}/hg-ui/hub.png
+            ${{ runner.temp }}/hg-ui/ghost.png
+            ${{ runner.temp }}/hg-ui/plugins.png
+            ${{ runner.temp }}/hg-ui/feed.png
+            ${{ runner.temp }}/hg-ui/hub-large.png
+            ${{ runner.temp }}/hg-ui/hub-dark.png
+            ${{ runner.temp }}/hg-ui/hub-rtl.png
+          if-no-files-found: ignore
+          retention-days: 3
