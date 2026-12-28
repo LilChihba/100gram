@@ -286,6 +286,12 @@ class Lab:
 
     def seed_local_view(self, full=False, user_id=FIXTURE_ID):
         # This is not authentication. Use only a newly created empty package on an offline AVD.
+        check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
+              "Refusing user fixture outside the prepared disposable AVD")
+        check(self.shell("pm","list","packages","-U",PKG) == "package:"+PKG+" uid:"+self.uid,
+              "Refusing user fixture: package UID changed")
+        for table in ("iptables","ip6tables"):
+            self.shell(table,"-C","OUTPUT","-m","owner","--uid-owner",self.uid,"-j","REJECT")
         self.shell("am","force-stop",PKG)
         pref = "/data/user/0/"+PKG+"/shared_prefs/"
         # No copying/reading private app data. Install just this generated mock profile into the fresh lab.
@@ -294,12 +300,16 @@ class Lab:
             f.write_bytes(tl_user_fixture(full,user_id))
             self.run("push",str(f),"/data/local/tmp/hg-fixture.xml")
         uid = self.shell("stat","-c","%u", "/data/user/0/"+PKG)
-        check(re.fullmatch(r"[1-9]\d{3,}",uid), "Invalid package UID")
+        check(uid==self.uid, "Synthetic preference owner differs from lab package")
         self.shell("mkdir","-p",pref)
+        # SharedPreferences would recover an older generated backup over the newly
+        # seeded fixture. Only the exact synthetic file is replaced on this AVD.
+        self.shell("rm","-f",pref+"userconfing.xml.bak")
         self.shell("cp","/data/local/tmp/hg-fixture.xml", pref+"userconfing.xml")
         self.shell("chown",uid+":"+uid,pref,pref+"userconfing.xml")
         self.shell("chmod","600",pref+"userconfing.xml")
         self.shell("restorecon","-R",pref)
+        self.shell("rm","-f","/data/local/tmp/hg-fixture.xml")
         self.start()
 
     def seed_full_profile(self):
@@ -356,7 +366,11 @@ class Lab:
             if external_exists:
                 self.shell("cp","/data/local/tmp/hg-qa-cover.png",external+basename)
         self.shell("rm","-f","/data/local/tmp/hg-qa-cover.png")
-        self.start()
+        # The first synthetic process may rewrite its no-auth UserConfig before
+        # force-stop. Run 52333017458 showed onboarding after the second launch.
+        # Re-seed the very same local owner metadata, preserving the injected cache
+        # and checking app UID/egress again; never copy a session or auth key.
+        self.seed_local_view(full=True,user_id=FIXTURE_ID)
 
     def fixture_settings(self, language="en", custom=False):
         # App-owned testing AVD only. Replace these generated preference maps without reading
