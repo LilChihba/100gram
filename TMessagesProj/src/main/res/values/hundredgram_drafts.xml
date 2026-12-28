@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HundredDraftTitle">100gram templates</string>
+    <string name="HundredDraftEmpty">No active templates. Install a 100gram plugin with draft templates, enable it, and turn off safe mode.</string>
+    <string name="HundredDraftInsert">Insert into draft</string>
+    <string name="HundredDraftUnavailable">Template unavailable. Check your plugin settings.</string>
+</resources>

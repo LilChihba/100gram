@@ -198,6 +198,7 @@ import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.hundredgram.DraftPicker;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.camera.CameraView;
@@ -1685,6 +1686,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int chat_menu_attach = 14;
     private final static int chat_menu_search = -1;
     private final static int chat_menu_options = -2;
+    private static final int hundredgram_draft_templates = 0x1006701;
     private final static int clear_history = 15;
     private final static int delete_chat = 16;
     private final static int share_contact = 17;
@@ -3832,6 +3834,17 @@ public class ChatActivity extends BaseFragment implements
                             finishFragment();
                         }
                     }
+                } else if (id == hundredgram_draft_templates) {
+                    if (!hundredgramDraftReady()) return;
+                    final android.widget.EditText editor = chatActivityEnterView.getEditField();
+                    DraftPicker.show(getParentActivity(), new DraftPicker.Host() {
+                        @Override public boolean active() {
+                            return hundredgramDraftReady() && chatActivityEnterView.getEditField() == editor;
+                        }
+                        @Override public void insert(String text) {
+                            if (active()) DraftPicker.insertAtCursor(editor, text);
+                        }
+                    });
                 } else if (id == view_as_topics) {
                     if (getUserConfig().getClientUserId() == dialog_id) {
                         getMessagesController().setSavedViewAs(true);
@@ -4375,6 +4388,9 @@ public class ChatActivity extends BaseFragment implements
             headerItem.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() {
                 @Override
                 public void onShowSubMenu() {
+                    if (chatMode == MODE_DEFAULT && currentEncryptedChat == null) {
+                        headerItem.setSubItemShown(hundredgram_draft_templates, hundredgramDraftReady());
+                    }
                     updateScrimSourceBitmap();
                 }
 
@@ -4495,6 +4511,9 @@ public class ChatActivity extends BaseFragment implements
             if (ChatObject.isBoostSupported(currentChat) && (getUserConfig().isPremium() || ChatObject.isBoosted(chatInfo) || ChatObject.hasAdminRights(currentChat))) {
                 RLottieDrawable drawable = new RLottieDrawable(R.raw.boosts, dp(24), dp(24));
                 headerItem.lazilyAddSubItem(boost_group, drawable, LocaleController.getString(ChatObject.isChannelAndNotMegaGroup(currentChat) ? R.string.BoostingBoostChannelMenu : R.string.BoostingBoostGroupMenu));
+            }
+            if (chatMode == MODE_DEFAULT && currentEncryptedChat == null) {
+                headerItem.lazilyAddSubItem(hundredgram_draft_templates, R.drawable.msg_edit, getString(R.string.HundredDraftTitle));
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
@@ -11950,6 +11969,14 @@ public class ChatActivity extends BaseFragment implements
         searchItem.setSearchFieldHint(null);
         searchItem.clearSearchText();
         getMediaDataController().searchMessagesInChat(searchingQuery = "", dialog_id, mergeDialogId, classGuid, 0, threadMessageId, searchingUserMessages, searchingChatMessages, searchingReaction);
+    }
+
+    private boolean hundredgramDraftReady() {
+        return !isPaused && !isFinished && !isFinishing() && !inPreviewMode && chatMode == MODE_DEFAULT
+                && currentEncryptedChat == null && (currentChat == null || ChatObject.canSendPlain(currentChat))
+                && chatActivityEnterView != null && !chatActivityEnterView.isEditingMessage()
+                && !chatActivityEnterView.isRecordingAudioVideo() && chatActivityEnterView.getEditField() != null
+                && chatActivityEnterView.getEditField().isShown() && chatActivityEnterView.getEditField().isEnabled();
     }
 
     private void updateTranslateItemVisibility() {
