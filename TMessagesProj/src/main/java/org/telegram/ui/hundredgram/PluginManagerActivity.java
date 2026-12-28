@@ -96,13 +96,14 @@ public final class PluginManagerActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         // Follow the theme of the Telegram screen that launched us, even if it differs from Android.
-        boolean night = Theme.getActiveTheme() != null ? Theme.isCurrentThemeDark() :
+        Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+        boolean night = activeTheme != null ? Theme.isCurrentThemeDark() :
                 (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
                         Configuration.UI_MODE_NIGHT_YES;
         setTheme(night ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
         bg = night ? Color.BLACK : 0xFFF2F2F7;
-        panel = night ? 0xFF202026 : Color.WHITE;
+        panel = night ? 0xFF181818 : Color.WHITE;
         ink = night ? 0xFFF4F4F7 : 0xFF16161B;
         soft = night ? 0xFFB4B4BD : 0xFF5C5C66;
         separator = night ? 0xFF37373D : 0xFFE0E0E6;
@@ -110,13 +111,26 @@ public final class PluginManagerActivity extends Activity {
         switchAccent = Theme.getColor(Theme.key_switchTrackChecked);
         danger = night ? 0xFFFF8580 : 0xFFB2222B;
         ripple = night ? 0x2EFFFFFF : 0x18000000;
+        // File/server themes and user-created accents supply their own palette. Built-in themes
+        // keep the reference's neutral canvas; their switch still uses Telegram's current accent.
+        if (activeTheme != null && (activeTheme.pathToFile != null || activeTheme.info != null ||
+                activeTheme.currentAccentId > Theme.DEFALT_THEME_ACCENT_ID)) {
+            bg = Theme.getColor(Theme.key_windowBackgroundGray);
+            panel = Theme.getColor(Theme.key_windowBackgroundWhite);
+            ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+            soft = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2);
+            separator = Theme.getColor(Theme.key_divider);
+            danger = Theme.getColor(Theme.key_text_RedRegular);
+            ripple = Theme.getColor(Theme.key_listSelector);
+        }
+        boolean lightBars = 299 * Color.red(bg) + 587 * Color.green(bg) + 114 * Color.blue(bg) > 160000;
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-        if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        if (!night && Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        if (lightBars) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (lightBars && Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
         getWindow().setStatusBarColor(bg);
-        getWindow().setNavigationBarColor(!night && Build.VERSION.SDK_INT < 26 ? Color.BLACK : bg);
+        getWindow().setNavigationBarColor(lightBars && Build.VERSION.SDK_INT < 26 ? Color.BLACK : bg);
         if (Build.VERSION.SDK_INT >= 29) {
             getWindow().setStatusBarContrastEnforced(false);
             getWindow().setNavigationBarContrastEnforced(false);
@@ -339,6 +353,9 @@ public final class PluginManagerActivity extends Activity {
             indicator.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             int[][] states = new int[][] { { android.R.attr.state_checked }, {} };
             indicator.setTrackTintList(new ColorStateList(states, new int[] { switchAccent, soft }));
+            indicator.setThumbTintList(new ColorStateList(states, new int[] {
+                    Theme.getColor(Theme.key_switchTrackBlueThumbChecked),
+                    Theme.getColor(Theme.key_switchTrackBlueThumb) }));
             if (rtl) indicator.setScaleX(-1f);
             if (rtl) addView(indicator, new LinearLayout.LayoutParams(WRAP, WRAP));
             addView(caption, new LinearLayout.LayoutParams(0, WRAP, 1));

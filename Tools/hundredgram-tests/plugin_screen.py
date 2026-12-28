@@ -60,8 +60,29 @@ def device(serial, langs):
         return {lang["plugin_ui_" + key] for lang in langs}
 
     # The unexported activity is deliberately not opened with am start.
-    entry = find({"100gram · Plugins", "100gram · Плагины", *names("title")})
+    entry = find({"100gram", "100gram · Plugins", "100gram · Плагины"})
     tap(entry)
+    # The new entry opens the 100gram settings hub; the older branch opens the manager directly.
+    # A toolbar title alone is not evidence that the checked engine control has loaded.
+    ready = seen_hub = False
+    for _ in range(5):
+        nodes = [n for n in snapshot() if n.get("package") == pkg]
+        if any(n.get("content-desc") in names("engine") for n in nodes):
+            ready = True
+            break
+        hub_rows = [n for n in nodes if n.get("text") in names("title") or n.get("content-desc") in names("title")]
+        seen_hub |= any(n.get("text") == "100gram" or n.get("content-desc") == "100gram" for n in nodes)
+        if hub_rows and seen_hub:
+            tap(hub_rows[0])
+            ready = True
+            break
+        scroller = next((n for n in nodes if n.get("scrollable") == "true"), None)
+        if seen_hub and scroller is not None:
+            x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", scroller.get("bounds")))
+            x = str((x1+x2)//2)
+            shell("input", "swipe", x, str(y1+3*(y2-y1)//4), x, str(y1+(y2-y1)//4), "300")
+        time.sleep(.15)
+    assert ready, "The onboarding entry did not reach the hub or the plugin manager"
     toggle = find(names("engine"))
     assert toggle.get("class") == "android.widget.Switch" and toggle.get("checkable") == "true"
     start = toggle.get("checked") == "true"
