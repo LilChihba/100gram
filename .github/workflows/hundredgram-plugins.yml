@@ -2,9 +2,9 @@ name: 100gram plugin checks
 
 on:
   pull_request:
-    branches: [master, integration/plugin-system-v1]
+    branches: [master, integration/plugin-system-v1, integration/ui-shell-v2]
   push:
-    branches: [integration/plugin-system-v1]
+    branches: [integration/plugin-system-v1, integration/ui-shell-v2]
   workflow_dispatch:
 
 permissions:
