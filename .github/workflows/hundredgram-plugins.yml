@@ -2,9 +2,9 @@ name: 100gram plugin checks
 
 on:
   pull_request:
-    branches: [master, integration/plugin-system-v1, integration/ui-shell-v2, integration/ui-polish-v3, integration/ui-polish-v4, integration/ui-polish-v5, integration/ui-polish-v6]
+    branches: [master, integration/plugin-system-v1, integration/ui-shell-v2, integration/ui-polish-v3, integration/ui-polish-v4, integration/ui-polish-v5, integration/ui-polish-v6, integration/release-v7]
   push:
-    branches: [integration/plugin-system-v1, integration/ui-shell-v2, integration/ui-polish-v3, integration/ui-polish-v4, integration/ui-polish-v5, integration/ui-polish-v6]
+    branches: [integration/plugin-system-v1, integration/ui-shell-v2, integration/ui-polish-v3, integration/ui-polish-v4, integration/ui-polish-v5, integration/ui-polish-v6, integration/release-v7]
   workflow_dispatch:
 
 permissions:
