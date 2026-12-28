@@ -722,7 +722,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
         items.add(SettingCell.Factory.of(10001, 0xFF18ABA0, 0xFF17738B, R.drawable.hg_plugin_mark,
-                getContext().getString(R.string.hg_entry), getContext().getString(R.string.hg_settings_hint)));
+                getString(R.string.HgNavModEntry), getString(R.string.HgNavModHint)));
         items.add(UItem.asShadow(null));
 
         accountNumbers.clear();
@@ -911,7 +911,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         switch (item.id) {
             case 10001:
-                org.telegram.ui.hundredgram.PluginManagerActivity.open(getParentActivity());
+                presentSettingFragment(new HundredGramSettingsActivity());
                 break;
             case 1:
                 presentSettingFragment(new UserInfoActivity());

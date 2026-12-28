@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hg_hub_name" translatable="false">100gram</string>
+    <string name="hg_hub_version">Version %1$s</string>
+    <string name="hg_hub_categories">Categories</string>
+    <string name="hg_hub_links">Links</string>
+    <string name="hg_hub_ghost">Ghost mode</string>
+    <string name="hg_hub_spy">Spy</string>
+    <string name="hg_hub_filters">Filters</string>
+    <string name="hg_hub_custom">Customization</string>
+    <string name="hg_hub_plugins">Plugins</string>
+    <string name="hg_hub_source">Source code</string>
+    <string name="hg_hub_docs">Plugin guide</string>
+    <string name="hg_hub_preview">Preview · plugin required</string>
+    <string name="hg_hub_preview_note">This section shows the layout only. These options are unavailable and do not change app behavior.</string>
+    <string name="hg_hub_go_plugins">Open plugin manager</string>
+    <string name="hg_hub_ghost_read">Mark as read on interaction</string>
+    <string name="hg_hub_ghost_queue">Use scheduled messages</string>
+    <string name="hg_hub_ghost_silent">Send without sound</string>
+    <string name="hg_hub_ghost_stories">Suggest ghost mode for stories</string>
+    <string name="hg_hub_spy_messages">Messages</string>
+    <string name="hg_hub_spy_deleted">Save deleted messages</string>
+    <string name="hg_hub_spy_edits">Save edit history</string>
+    <string name="hg_hub_spy_exclusions">Manage exceptions</string>
+    <string name="hg_hub_spy_media">Attachments</string>
+    <string name="hg_hub_spy_save_media">Save attachments</string>
+    <string name="hg_hub_spy_folder">Attachments folder</string>
+    <string name="hg_hub_spy_storage">Storage limit</string>
+    <string name="hg_hub_spy_status">Status</string>
+    <string name="hg_hub_spy_read">Save read dates</string>
+    <string name="hg_hub_spy_online">Save last seen</string>
+    <string name="hg_hub_no_filters">There are no filter controls in this build.</string>
+    <string name="hg_hub_custom_markers">Message markers</string>
+    <string name="hg_hub_custom_edited">Edit marker</string>
+    <string name="hg_hub_custom_deleted">Deletion marker</string>
+    <string name="hg_hub_custom_colors">Marker colors</string>
+    <string name="hg_hub_custom_nav">App navigation</string>
+    <string name="hg_hub_custom_pill">Pill Stack</string>
+    <string name="hg_hub_custom_gestures">Gestures</string>
+    <string name="hg_hub_custom_note">Navigation layout and gestures are shown for preview.</string>
+    <string name="hg_hub_custom_tools">Useful features</string>
+    <string name="hg_hub_source_value" translatable="false">GitHub</string>
+    <string name="hg_hub_docs_value" translatable="false">.md</string>
+</resources>

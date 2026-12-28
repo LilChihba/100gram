@@ -1,7 +1,18 @@
 name: 100gram offline Android UI
 on:
   push:
-    branches: [integration/ui-shell-v2, feat/ui-shell-emulator-v2]
+    branches: [integration/ui-shell-v2]
+    paths:
+      - 'TMessagesProj/**'
+      - 'TMessagesProj_*/**'
+      - 'buildSrc/**'
+      - 'gradle/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - 'gradlew'
+      - '.gitmodules'
+      - '.github/workflows/hundredgram-offline-ui.yml'
+      - 'Tools/hundredgram/ui-shell-qa/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -68,6 +79,9 @@ jobs:
             ${{ runner.temp }}/hg-ui/ghost.png
             ${{ runner.temp }}/hg-ui/plugins.png
             ${{ runner.temp }}/hg-ui/feed.png
+            ${{ runner.temp }}/hg-ui/chats-light.png
+            ${{ runner.temp }}/hg-ui/chats-dark.png
+            ${{ runner.temp }}/hg-ui/chats-custom.png
             ${{ runner.temp }}/hg-ui/hub-large.png
             ${{ runner.temp }}/hg-ui/hub-dark.png
             ${{ runner.temp }}/hg-ui/hub-rtl.png

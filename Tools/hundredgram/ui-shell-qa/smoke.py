@@ -163,6 +163,109 @@ class Lab:
         self.shell("restorecon","-R",pref)
         self.start()
 
+    def fixture_settings(self, language="en", custom=False):
+        # App-owned testing AVD only. Replace these generated preference maps without reading
+        # any pre-existing values. Never run on an authenticated installation.
+        self.shell("am","force-stop",PKG)
+        p = "/data/user/0/"+PKG+"/shared_prefs/"
+        uid = self.shell("stat","-c","%u","/data/user/0/"+PKG)
+        check(re.fullmatch(r"[1-9]\d{3,}",uid), "Invalid emulator UID")
+        for file in ("mainconfig","themeconfig"):
+            m = ET.Element("map")
+            if file == "mainconfig":
+                ET.SubElement(m,"string",name="language").text = language
+            elif custom:
+                # A non-default built-in accent on the stock night theme.
+                ET.SubElement(m,"int",name="accent_current_darkblue.attheme",value="4")
+            b = ET.tostring(m,encoding="utf-8",xml_declaration=True)
+            with tempfile.TemporaryDirectory() as t:
+                f = pathlib.Path(t)/"fixture.xml"
+                f.write_bytes(b)
+                self.run("push",str(f),"/data/local/tmp/hg-pref.xml")
+            path = p+file+".xml"
+            self.shell("cp","/data/local/tmp/hg-pref.xml",path)
+            self.shell("chown",uid+":"+uid,path)
+            self.shell("chmod","600",path)
+            self.shell("restorecon",path)
+        self.start()
+
+    def sample(self, region):
+        # AOSP raw screencap: header plus RGBA/RGBX. No external screenshot decoder.
+        raw = self.run("exec-out", "screencap")
+        w,h,fmt = struct.unpack_from("<III",raw)
+        head = len(raw)-4*w*h
+        check(fmt in (1,2) and head in (12,16) and w>100 and h>100, "Unsupported framebuffer")
+        x0,y0,x1,y1 = region
+        points = []
+        for y in range(int(h*y0),int(h*y1),max(h//95,1)):
+            for x in range(int(w*x0),int(w*x1),max(w//95,1)):
+                k = head + 4*(y*w+x)
+                points.append(tuple(raw[k:k+3]))
+        return points
+
+    @staticmethod
+    def gray_ratio(points, c, tolerance):
+        return sum(max(abs(v-c) for v in pix)<=tolerance for pix in points)/max(len(points),1)
+
+    def visit_hub(self):
+        self.tap(self.TAB_NAMES[2],bottom=True)
+        self.tap("100gram")
+        self.wait(r"Categories|Категории")
+
+    def matrix(self):
+        self.shell("cmd","uimode","night","no")
+        self.fixture_settings("en")
+        self.wait(self.TAB_NAMES[0],bottom=True)
+        time.sleep(1)
+        light = self.sample((.04,.24,.25,.68))
+        check(self.gray_ratio(light,24,7)<.2, "Light Chats canvas unexpectedly graphite")
+        self.capture("chats-light")
+        self.shell("cmd","uimode","night","yes")
+        self.fixture_settings("en")
+        self.wait(self.TAB_NAMES[0],bottom=True)
+        time.sleep(2)
+        self.capture("chats-dark")
+        dark = self.sample((.04,.24,.25,.68))
+        check(self.gray_ratio(dark,24,6)>.45, "Default dark Chats canvas is not near #181818")
+        header = self.sample((.04,.045,.95,.092))
+        check(self.gray_ratio(header,24,7)>.24, "Default dark header mismatches graphite")
+        rect,_ = self.wait(self.TAB_NAMES[1],bottom=True)
+        vw,vh = self.viewport[2:]
+        pill = self.sample((rect[0]/vw,rect[1]/vh,rect[2]/vw,rect[3]/vh))
+        check(self.gray_ratio(pill,35,8)>.16, "Bottom pill did not retain the raised graphite surface")
+        self.visit_hub()
+        self.capture("hub-dark")
+        self.fixture_settings("en",custom=True)
+        self.wait(self.TAB_NAMES[0],bottom=True)
+        time.sleep(1)
+        self.capture("chats-custom")
+        custom = self.sample((.04,.24,.25,.68))
+        check(custom != dark and self.gray_ratio(custom,24,5)<.5, "Explicit accent is being replaced by default graphite")
+        self.shell("cmd","uimode","night","no")
+        self.shell("settings","put","system","font_scale","1.5")
+        self.fixture_settings("ru")
+        self.wait(r"Чаты",bottom=True)
+        self.visit_hub()
+        self.wait("Категории")
+        self.seek(self.GHOST)
+        self.wait(r"Предпросмотр · нужен плагин")
+        self.wait(r"Читать при действиях")
+        self.back()
+        self.capture("hub-large")
+        self.shell("settings","put","system","font_scale","1.0")
+        self.fixture_settings("ar")
+        arabic_chats = self.wait(self.TAB_NAMES[0],bottom=True)[0]
+        arabic_profile = self.wait(self.TAB_NAMES[3],bottom=True)[0]
+        check(arabic_chats[0] > arabic_profile[0], "RTL tabs failed to mirror their order")
+        self.visit_hub()
+        tree = self.screen()
+        backs = [n for n in tree.iter("node") if n.get("class")=="android.widget.ImageButton"
+                 and n.get("clickable")=="true" and n.get("content-desc")]
+        check(any(int(re.findall(r"\d+",b.get("bounds",""))[0]) > self.viewport[2]//2 for b in backs),
+              "RTL navigation prefix/back button did not mirror")
+        self.capture("hub-rtl")
+        print("PASS light vs default graphite vs non-default accent, Russian large text, mirrored Arabic UI")
+
     def category(self, title, example):
         self.seek(title)
         self.wait(r"Preview · plugin required|Предпросмотр · нужен плагин")
@@ -232,7 +335,9 @@ class Lab:
 
     def hub(self, deep=False):
         self.wait(r"Categories|Категории")
-        self.wait(r"(?:Version|Версия) \S+")
+        version = re.search(r"(?m)^\s*versionName=(.+?)\s*$", self.shell("dumpsys","package",PKG))
+        check(version, "Package manager did not report a real version")
+        self.wait(r"(?:Version|Версия) "+re.escape(version[1]))
         for title, example in (
             (self.GHOST, r"Mark as read on interaction|Читать при действиях"),
             (r"Spy|Шпион", r"Save deleted messages|Сохранять удалённые сообщения"),
@@ -260,9 +365,11 @@ class Lab:
         self.capture("tabs")
         self.tap(labels[1], bottom=True)
         self.wait(r"No feed plugin|Нет плагина ленты")
+        _,selected = self.wait(labels[1],bottom=True)
+        check(selected.get("selected")=="true", "The selected Feed tab was not exposed to accessibility")
         self.capture("feed")
         self.tap(labels[3], bottom=True)
-        self.wait(r"UI Fixture")
+        self.wait(r"UI Fixture(?:[, ].*)?")
         self.tap(labels[2], bottom=True)
         self.tap("100gram")
         self.hub()
@@ -278,14 +385,16 @@ class Lab:
         shell = (ROOT / "TMessagesProj/src/main/java/org/telegram/ui/HundredGramSettingsActivity.java").exists()
         if shell:
             self.tap("100gram")
-            self.hub(deep=True)
+            self.wait(r"Categories|Категории")
             self.capture("hub")
+            self.hub(deep=True)
             self.back()
             self.wait(r"100gram")
         self.seed_local_view()
         self.wait(r"Chats(?:[, ].*)?",bottom=True)
         if shell:
             self.nav()
+            self.matrix()
         else:
             self.capture("tabs")
             print("Baseline smoke only; integrated visual shell not present in tested commit.")
