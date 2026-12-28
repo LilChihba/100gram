@@ -147,6 +147,7 @@ import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.hundredgram.RegistrationDateEstimate;
 import org.telegram.messenger.FlagSecureReason;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.ImageLocation;
@@ -2807,6 +2808,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        dismissProfileRegistrationHints();
         super.onFragmentDestroy();
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onDestroy();
@@ -10461,6 +10463,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        dismissProfileRegistrationHints();
         super.onPause();
         if (undoView != null) {
             undoView.hide(true, 0);
@@ -12260,18 +12263,34 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
-    private void showRegistrationMonth() {
-        if (getParentActivity() == null || userId <= 0) return;
-        // Only use what Telegram already disclosed for this peer. A photo's storage DC is not an account DC.
+    private CharSequence registrationMonthHintText() {
+        if (getParentActivity() == null || userId <= 0) return null;
+        // Exact month disclosed by Telegram wins over the local statistical fallback.
         TLRPC.PeerSettings settings = getMessagesController().getPeerSettings(userId);
-        if (settings == null && userInfo != null && userInfo.id == userId) settings = userInfo.settings;
-        String month = settings == null ? null : settings.registration_month;
-        boolean known = month != null && month.matches("(?:0?[1-9]|1[0-2])\\.[0-9]{4}");
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-        builder.setTitle(getString(known ? R.string.hg_profile_registration : R.string.hg_profile_registration_unknown));
-        builder.setMessage(known ? UserInfoCell.displayDate(month) : getString(R.string.hg_profile_registration_unavailable));
-        builder.setPositiveButton(getString(R.string.OK), null);
-        showDialog(builder.create());
+        TLRPC.PeerSettings fallback = userInfo != null && userInfo.id == userId ? userInfo.settings : null;
+        RegistrationDateEstimate.Result result = RegistrationDateEstimate.resolve(
+                userId, settings == null ? null : settings.registration_month,
+                fallback == null ? null : fallback.registration_month);
+        if (result == null) {
+            return getString(R.string.hg_profile_registration_unknown) + ". " + getString(R.string.hg_profile_registration_unavailable);
+        }
+        final boolean self = userId == getUserConfig().getClientUserId();
+        String month = UserInfoCell.displayDate(result.month);
+        if (result.official) {
+            return LocaleController.formatString(self ? R.string.hg_profile_registration_self_exact :
+                    R.string.hg_profile_registration_peer_exact, month);
+        }
+        return LocaleController.formatString(self ? R.string.hg_profile_registration_self_estimate :
+                R.string.hg_profile_registration_peer_estimate, month) + "\n" +
+                getString(R.string.hg_profile_registration_estimate_note);
+    }
+
+    private void dismissProfileRegistrationHints() {
+        if (listView == null) return;
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            View child = listView.getChildAt(i);
+            if (child instanceof ProfileIdentityCell) ((ProfileIdentityCell) child).dismissRegistrationHint();
+        }
     }
 
     // The row replaces the old music pill; playback remains the native, user-initiated action.
@@ -14038,7 +14057,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (userId > 0 && AndroidUtilities.addToClipboard(Long.toString(userId))) {
                             BulletinFactory.of(ProfileActivity.this).createCopyBulletin(getString(R.string.hg_profile_id_copied)).show();
                         }
-                    }, ProfileActivity.this::showRegistrationMonth);
+                    }, ProfileActivity.this::registrationMonthHintText);
                     break;
                 case VIEW_TYPE_MUSIC:
                     view = new ProfileMusicBannerCell(mContext, currentAccount, resourcesProvider);
