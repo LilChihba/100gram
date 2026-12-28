@@ -1,4 +1,4 @@
-"""Contracts for cache-only artwork, player callback, isolated profile section and contrast."""
+"""Contracts for native image-only artwork, player callback, isolated profile section and contrast."""
 from pathlib import Path
 import math
 import re
@@ -24,6 +24,22 @@ class ProfileArtworkTest(unittest.TestCase):
         self.assertIn("getNativeDisk(current)", CELL)
         self.assertIn("if (generation != bindGeneration || !observing) return;", CELL)
         self.assertIn("getNativeMemory(document)", CELL)
+
+    def test_cold_cache_profile_entry_requests_native_art_only(self):
+        attach = CELL.split("protected void onAttachedToWindow()", 1)[1].split("protected void onDetachedFromWindow()", 1)[0]
+        self.assertIn("refreshArtwork();", attach)
+        self.assertIn("else requestNativeArtwork();", CELL)
+        request = CELL.split("private void requestNativeArtwork()", 1)[1].split("private void showSharedArtwork", 1)[0]
+        self.assertIn("nativeLookupAttempted || document == null || documentKey == null", request)
+        self.assertIn("nativeLookupAttempted = true;", request)
+        self.assertIn(">= dp(50)", request)
+        self.assertIn("MessageObject.getArtworkUrl(document, false)", request)
+        self.assertIn('artwork.setImage(ImageLocation.getForPath(artworkUrl), null, fallback, "50_50", null, null, 0, 1, document);', request)
+        for forbidden in ("playMessage(", "loadFile(", "sendRequest(", "getForDocument(document)", "getPathToMessage(", "seekTo(", "openProfileMusic("):
+            self.assertNotIn(forbidden, request)
+        self.assertIn("nativeLookupAttempted = false;", CELL)  # recycle/rebind starts fresh
+        self.assertIn("artwork.getImageReceiver().cancelLoadImage();", CELL)
+        self.assertIn("generation != bindGeneration || !observing", CELL)
 
     def test_player_bound_to_real_document_and_lifecycle(self):
         self.assertIn("imageView.setTag(messageObject)", PLAYER)

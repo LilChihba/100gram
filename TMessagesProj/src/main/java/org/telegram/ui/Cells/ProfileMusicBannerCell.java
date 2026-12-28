@@ -55,6 +55,7 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
     private int bindGeneration;
     private boolean observing;
     private boolean diskReadPending;
+    private boolean nativeLookupAttempted;
 
     public ProfileMusicBannerCell(Context context, int account, Theme.ResourcesProvider colors) {
         super(context);
@@ -205,6 +206,7 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         if (changed || document == null) {
             bindGeneration++;
             diskReadPending = false;
+            nativeLookupAttempted = false;
             sharedArtwork = null;
             artwork.setImageBitmap((Bitmap) null);
             sampledArtwork = null;
@@ -272,7 +274,7 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
             showSharedArtwork(cached);
             return;
         }
-        if (diskReadPending || !observing) return;
+        if (diskReadPending || nativeLookupAttempted || !observing) return;
         final int generation = bindGeneration;
         final TLRPC.Document current = document;
         diskReadPending = true;
@@ -281,9 +283,33 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
             AndroidUtilities.runOnUIThread(() -> {
                 if (generation != bindGeneration || !observing) return;
                 diskReadPending = false;
-                if (bitmap != null && sharedArtwork == null) showSharedArtwork(bitmap);
+                if (sharedArtwork != null) return;
+                if (bitmap != null) showSharedArtwork(bitmap);
+                else requestNativeArtwork();
             });
         });
+    }
+
+    /**
+     * Cold image cache: use precisely the existing native player ARTWORK request.
+     * The same full artwork key and no filter let ImageLoader coalesce with the
+     * stock player's request. This never opens the player or accesses audio bytes.
+     */
+    private void requestNativeArtwork() {
+        if (!observing || nativeLookupAttempted || document == null || documentKey == null || sharedArtwork != null) return;
+        nativeLookupAttempted = true;
+        // A sufficiently sized image already available from the document is enough.
+        Bitmap current = artwork.getImageReceiver().getBitmap();
+        if (current != null && !current.isRecycled() &&
+                Math.min(current.getWidth(), current.getHeight()) >= dp(50)) return;
+
+        final String artworkUrl = MessageObject.getArtworkUrl(document, false);
+        if (TextUtils.isEmpty(artworkUrl)) return;
+        final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(50));
+        final ImageLocation fallback = thumb == null || thumb instanceof TLRPC.TL_photoSizeEmpty
+                ? null : ImageLocation.getForDocument(thumb, document);
+        // Same cache type and URL path as AudioPlayerAlert.updateCover; fallback is the document's image thumb.
+        artwork.setImage(ImageLocation.getForPath(artworkUrl), null, fallback, "50_50", null, null, 0, 1, document);
     }
 
     private void showSharedArtwork(Bitmap bitmap) {
@@ -310,6 +336,9 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         n.removeObserver(this, NotificationCenter.fileLoaded);
         bindGeneration++;
         diskReadPending = false;
+        // BackupImageView's ImageReceiver retains only the matching image request for reattach;
+        // releasing the receiver detaches this subscriber from the native coalesced image load.
+        artwork.getImageReceiver().cancelLoadImage();
         super.onDetachedFromWindow();
     }
 
