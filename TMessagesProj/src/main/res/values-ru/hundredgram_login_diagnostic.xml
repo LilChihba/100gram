@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hundred_login_send_code_title">Не удалось запросить код входа</string>
+    <string name="hundred_login_no_error_code">нет данных</string>
+    <string name="hundred_login_send_code_message">Запрос не открыл следующий шаг входа. Эти сведения помогут определить причину.\n\nЭтап: auth.sendCode\nТип: %1$s\nКод: %2$s\nСоединение: %3$s</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hundred_login_send_code_title">Could not request the login code</string>
+    <string name="hundred_login_no_error_code">unavailable</string>
+    <string name="hundred_login_send_code_message">The request did not open the next sign-in step. The status below can help diagnose the problem.\n\nStep: auth.sendCode\nType: %1$s\nCode: %2$s\nConnection: %3$s</string>
+</resources>
