@@ -83,10 +83,15 @@ APK input is deliberately unsupported.
 * No default ADB server or general phone command. Each scenario creates its
   own unique AOSP AVD in a new directory, fixed *previously unused* even console
   port (5560, then 5562) with matching adjacent adb port, plus its own loopback
-  private adb-server port. ADB mDNS auto-connect is disabled and the server is
+  private adb-server port (ADB server binds `tcp:localhost:<port>` without `-a`;
+  clients use numeric `127.0.0.1` and never autostart an unowned server).
+  ADB mDNS auto-connect is disabled and the server is
   limited to a deliberately nonexistent USB sentinel. Windows Job Objects are
   established while the processes are suspended before resume, so only test-owned
-  processes/descendants are stopped. Listener PIDs must belong to those jobs;
+  processes/descendants are stopped. All listeners must have loopback address
+  `127.0.0.1` or `::1` and PIDs belonging to those jobs; wildcard/non-loopback
+  listeners stop the run. Liveness and ownership are rechecked before emulator
+  identity/root/fixture preparation, after adb root restart and before install;
   unexpected transport/listener identities stop the run. All device commands
   use explicit `-H 127.0.0.1 -P <private> -s emulator-<owned port>`.
 * Exact AVD name, guest QEMU/x86_64/userdebug-or-eng, absence of the app, one

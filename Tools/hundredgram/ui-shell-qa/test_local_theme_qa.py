@@ -4,9 +4,11 @@ These do NOT execute a Windows command, launch ADB/QEMU, build APKs, or prove
 Windows runtime. The original smoke.py UI assertions remain unchanged.
 """
 import importlib.util
+import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch, call
 from types import SimpleNamespace
@@ -61,7 +63,7 @@ class Guards(unittest.TestCase):
 
     def test_every_lab_adb_command_has_private_server_and_exact_serial(self):
         a=SimpleNamespace(serial="emulator-5560",avd="hg-ui-local-0123456789ab-light")
-        lab=local.LocalLab(a,Path("sdk/adb.exe"),49210)
+        lab=local.LocalLab(a,Path("sdk/adb.exe"),49210,Mock())
         self.assertEqual(lab.adb,[str(Path("sdk/adb.exe")),"-H","127.0.0.1","-P","49210","-s","emulator-5560"])
 
     def test_inventory_allows_no_transports_before_start_and_one_expected_after(self):
@@ -73,15 +75,66 @@ class Guards(unittest.TestCase):
         with patch.object(local,"cmd",return_value=(0,valid+"OTHER\tdevice\n")):
             self.assertTrue(local.other_transport("adb.exe",{},49321,"emulator-5560"))
 
-    def test_listener_must_belong_to_owned_job(self):
+    def test_server_literal_localhost_and_clients_numeric_no_listen_all(self):
+        self.assertEqual(local.private_server_args("adb.exe",49210,"token"),
+                         ["adb.exe","-L","tcp:localhost:49210","--one-device","hg-no-usb-token","server","nodaemon"])
+
+    def test_listener_must_belong_to_owned_job_and_be_loopback(self):
         owner=Mock(); owner.owns.return_value=False
-        with patch.object(local,"powershell",return_value="5560:92;5561:93"):
+        rows=[{"LocalAddress":"127.0.0.1","LocalPort":5560,"OwningProcess":92},
+              {"LocalAddress":"::1","LocalPort":5561,"OwningProcess":93}]
+        with patch.object(local,"powershell",return_value=json.dumps(rows)):
             with self.assertRaises(local.Stop): local.check_listeners(owner,(5560,5561),{})
         owner.owns.return_value=True
-        with patch.object(local,"powershell",return_value="5560:92;5561:93"):
+        with patch.object(local,"powershell",return_value=json.dumps(rows)) as ps:
             self.assertTrue(local.check_listeners(owner,(5560,5561),{}))
-        with patch.object(local,"powershell",return_value="5560:92"):
+            self.assertIn("LocalAddress",ps.call_args.args[1])
+        with patch.object(local,"powershell",return_value=json.dumps(rows[:1])):
             self.assertFalse(local.check_listeners(owner,(5560,5561),{}))
+        for address in ("0.0.0.0","::","192.0.2.10","127.0.0.2",None):
+            bad=[dict(rows[0],LocalAddress=address),rows[1]]
+            with patch.object(local,"powershell",return_value=json.dumps(bad)):
+                with self.assertRaises(local.Stop): local.check_listeners(owner,(5560,5561),{})
+        for bad in ("", "not JSON", "{}", '[{"LocalPort":5560,"OwningProcess":92}]'):
+            with patch.object(local,"powershell",return_value=bad):
+                with self.assertRaises(local.Stop): local.check_listeners(owner,(5560,5561),{})
+
+    def test_ownership_recheck_requires_live_process_and_all_listeners(self):
+        owner=Mock(); owner.poll.return_value=1
+        with patch.object(local,"check_listeners") as check:
+            with self.assertRaises(local.Stop): local.require_owned(owner,(5560,),{})
+            check.assert_not_called()
+        owner.poll.return_value=None
+        with patch.object(local,"check_listeners",return_value=False):
+            with self.assertRaises(local.Stop): local.require_owned(owner,(5560,),{})
+        with patch.object(local,"check_listeners",return_value=True) as check:
+            local.require_owned(owner,(5560,),{})
+            check.assert_called_once_with(owner,(5560,),{})
+
+    def test_unexpected_preflight_lab_path_is_left_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lab=Path(tmp)/"new-lab"
+            local.absent_lab(lab)
+            lab.mkdir(); marker=lab/"unexpected.txt"; marker.write_text("mock preflight output")
+            with self.assertRaises(local.Stop):local.absent_lab(lab)
+            self.assertEqual(marker.read_text(),"mock preflight output")
+
+    def test_lost_transport_blocks_before_identity_or_mutation(self):
+        a=SimpleNamespace(serial="emulator-5560",avd="hg-ui-local-0123456789ab-light")
+        lab=local.LocalLab(a,Path("adb.exe"),49210,Mock(side_effect=local.Stop("lost ownership")))
+        lab.identity=Mock();lab.run=Mock();lab.shell=Mock()
+        with self.assertRaises(local.Stop):lab.local_prepare()
+        lab.identity.assert_not_called();lab.run.assert_not_called();lab.shell.assert_not_called()
+
+    def test_recheck_after_root_restart_blocks_account_and_radio_commands(self):
+        a=SimpleNamespace(serial="emulator-5560",avd="hg-ui-local-0123456789ab-light")
+        guard=Mock(side_effect=[None,local.Stop("lost ownership")]); lab=local.LocalLab(a,Path("adb.exe"),49210,guard)
+        lab.identity=Mock();lab.run=Mock();lab.shell=Mock(return_value="")
+        with self.assertRaises(local.Stop):lab.local_prepare()
+        self.assertEqual(guard.call_count,2)
+        self.assertEqual(lab.identity.call_count,1)
+        lab.shell.assert_called_once_with("pm","list","packages",local.smoke.PKG)
+        self.assertEqual(lab.run.call_args_list,[call("root",timeout=30),call("wait-for-device",timeout=45)])
 
     def test_global_v4_v6_and_uid_egress_verified_and_inserted(self):
         lab=Mock(uid="10123")
@@ -97,21 +150,21 @@ class Guards(unittest.TestCase):
 
     def test_identity_mismatch_never_reaches_root_or_install(self):
         a=SimpleNamespace(serial="emulator-5560",avd="hg-ui-local-0123456789ab-light")
-        lab=local.LocalLab(a,Path("adb.exe"),49210)
+        lab=local.LocalLab(a,Path("adb.exe"),49210,Mock())
         lab.run=Mock(return_value=b"old-real-avd\nOK\n")
         with self.assertRaises(local.Stop): lab.local_prepare()
         lab.run.assert_called_once_with("emu","avd","name",timeout=15)
 
     def test_existing_package_never_rooted(self):
         a=SimpleNamespace(serial="emulator-5560",avd="hg-ui-local-0123456789ab-light")
-        lab=local.LocalLab(a,Path("adb.exe"),49210)
+        lab=local.LocalLab(a,Path("adb.exe"),49210,Mock())
         lab.identity=Mock(); lab.run=Mock(); lab.shell=Mock(return_value="package:"+local.smoke.PKG)
         with self.assertRaises(local.Stop):lab.local_prepare()
         lab.run.assert_not_called()
 
     def test_account_nonzero_blocks_before_radio_or_fixture(self):
         a=SimpleNamespace(serial="emulator-5560",avd="hg-ui-local-0123456789ab-light")
-        lab=local.LocalLab(a,Path("adb.exe"),49210)
+        lab=local.LocalLab(a,Path("adb.exe"),49210,Mock())
         lab.identity=Mock(); lab.run=Mock(return_value=b"")
         m={"pm":"", "id":"0", "dumpsys":"Accounts: 1"}
         lab.shell=Mock(side_effect=lambda *v: "UserInfo{0:Owner:13}" if v[:3]==("pm","list","users") else m[v[0]])
@@ -121,12 +174,13 @@ class Guards(unittest.TestCase):
 
     def test_prepare_preserves_actual_smoke_setup_and_verifies_uid_before_activity(self):
         a=SimpleNamespace(serial="emulator-5560",avd="hg-ui-local-0123456789ab-light")
-        lab=local.LocalLab(a,Path("adb.exe"),49210)
+        lab=local.LocalLab(a,Path("adb.exe"),49210,Mock())
         calls=[]
         lab.local_prepare=Mock(side_effect=lambda:calls.append("guard"))
+        lab.transport_guard=Mock(side_effect=lambda:calls.append("owned"))
         with patch.object(local.smoke.Lab,"prepare",side_effect=lambda:calls.append("existing")),patch.object(local,"firewall",side_effect=lambda *a,**k:calls.append(("firewall",k))):
             lab.prepare()
-        self.assertEqual(calls,["guard","existing",("firewall",{"uid":True})])
+        self.assertEqual(calls,["guard","owned","existing",("firewall",{"uid":True})])
 
     def test_changed_apk_refuses_before_any_device_or_host_setup(self):
         with patch.object(local,"sha",return_value="changed"),patch.object(local,"no_other_devices") as inventory:

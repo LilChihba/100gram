@@ -161,6 +161,12 @@ def free_port(port):
         raise Stop("Expected exclusively unused loopback port") from err
 
 
+def absent_lab(lab):
+    # Some SDK versions may initialize their configured homes even during a
+    # nominally read-only command. Never adopt or remove that unexpected path.
+    need(not os.path.lexists(lab), "Preflight created/unexpected scratch path; stop without cleanup")
+
+
 def tools_preflight(sdk, java, git, env, lab):
     required = ("emulator/emulator.exe", "platform-tools/adb.exe", "cmdline-tools/latest/bin/avdmanager.bat",
                 "platforms/android-36/android.jar", "build-tools/36.0.0/aapt2.exe",
@@ -177,6 +183,7 @@ def tools_preflight(sdk, java, git, env, lab):
     for key, value in (("SystemImage.Abi", "x86_64"), ("SystemImage.TagId", "default"), ("AndroidVersion.ApiLevel", "33")):
         need(re.search(r"(?m)^"+re.escape(key)+r"\s*=\s*"+re.escape(value)+r"\s*$", img), "AOSP image metadata mismatch")
     rc, accel = cmd([sdk / "emulator/emulator.exe", "-accel-check"], env, label="read-only acceleration", check=False)
+    absent_lab(lab)
     need(rc == 0 and re.search(r"(?mi)^\s*accel:\s*\n\s*0\s*$", accel), "No verified usable acceleration (do not enable/install it here)")
     need(shutil.disk_usage(lab.parent).free >= 40*GIB and shutil.disk_usage(ROOT).free >= 40*GIB,
          "At least 40 GiB free on scratch and checkout volumes recommended for a fresh native build")
@@ -185,6 +192,7 @@ def tools_preflight(sdk, java, git, env, lab):
          "Need ~16 GiB total and at least 8 GiB currently free RAM for the neutral build")
     no_other_devices(env)
     gpu = cmd([sdk / "emulator/emulator.exe", "-help-gpu"], env, check=False)[1]
+    absent_lab(lab)
     return "swiftshader" if re.search(r"(?:^|[\s,])swiftshader(?:[\s,:)]|$)", gpu) else "swiftshader_indirect"
 
 
@@ -253,8 +261,10 @@ def zero_accounts(output):
 
 
 class LocalLab(smoke.Lab):
-    def __init__(self, a, adb, server_port):
+    def __init__(self, a, adb, server_port, transport_guard):
         super().__init__(a)
+        need(callable(transport_guard), "An owned transport guard is required")
+        self.transport_guard = transport_guard
         self.adb = [str(adb), "-H", "127.0.0.1", "-P", str(server_port), "-s", a.serial]
 
     def identity(self):
@@ -264,10 +274,12 @@ class LocalLab(smoke.Lab):
              self.shell("getprop", "ro.product.cpu.abi") == "x86_64" and self.shell("getprop", "ro.build.type") in ("userdebug", "eng"), "Not rootable AOSP x86_64")
 
     def local_prepare(self):
+        self.transport_guard()
         self.identity()
         need(not self.shell("pm", "list", "packages", smoke.PKG), "Refusing an existing 100Gram installation")
         self.run("root", timeout=30)
         self.run("wait-for-device", timeout=45)
+        self.transport_guard()
         self.identity()
         need(self.shell("id", "-u") == "0", "AOSP root required")
         need(len(re.findall(r"UserInfo\{", self.shell("pm", "list", "users"))) == 1 and
@@ -280,10 +292,12 @@ class LocalLab(smoke.Lab):
 
     def prepare(self):
         self.local_prepare()
+        self.transport_guard()
         super().prepare()  # unchanged #77 identity/install/UID-firewall logic
         firewall(self, uid=True)
 
     def fresh(self, **kw):
+        self.transport_guard()
         firewall(self, uid=True)
         super().fresh(**kw)
         firewall(self, uid=True)
@@ -389,11 +403,32 @@ class Owned:
 
 def check_listeners(owner, ports, env):
     expect = ",".join(map(str, ports))
-    result = powershell(env, "@(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in @(" + expect + ") } | ForEach-Object { [string]$_.LocalPort+':'+[string]$_.OwningProcess }) -join ';'")
-    rows = [v.split(":") for v in result.split(";") if v]
-    need(all(len(v)==2 and all(x.isdecimal() for x in v) and owner.owns(int(v[1])) for v in rows), "A loopback transport port is not owned by this wrapper")
-    return {int(v[0]) for v in rows} == set(ports)
+    # Structured rows keep IPv6 ::1 unambiguous. A process owning a wildcard
+    # socket is not sufficient: every listener on these ports must be loopback.
+    result = powershell(env, "$r=@(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in @(" + expect + ") } | Select-Object LocalAddress,LocalPort,OwningProcess); ConvertTo-Json -Compress -InputObject $r")
+    try:
+        rows = json.loads(result)
+    except (ValueError,TypeError) as err:
+        raise Stop("Malformed loopback listener evidence") from err
+    need(isinstance(rows,list), "Malformed loopback listener evidence")
+    need(all(isinstance(v,dict) and v.get("LocalAddress") in ("127.0.0.1","::1") and
+             type(v.get("LocalPort")) is int and v["LocalPort"] in ports and
+             type(v.get("OwningProcess")) is int and v["OwningProcess"]>0 and
+             owner.owns(v["OwningProcess"]) for v in rows),
+         "A transport listener is not strictly loopback and owned by this wrapper")
+    return {v["LocalPort"] for v in rows} == set(ports)
 
+
+def require_owned(owner, ports, env):
+    need(owner.poll() is None and check_listeners(owner,ports,env),
+         "Test-owned loopback transport lost or replaced; stop before device action")
+
+
+def private_server_args(adb,port,token):
+    # ADB's server listen parser supports the literal 'localhost' here, but
+    # not numeric IPv4. Clients deliberately remain -H 127.0.0.1 and the
+    # numeric ADB_SERVER_SOCKET, which do not autostart an unowned local server.
+    return [adb,"-L",f"tcp:localhost:{port}","--one-device","hg-no-usb-"+token,"server","nodaemon"]
 
 def wait_owned(owner, ports, env, seconds=100):
     until = time.monotonic() + seconds
@@ -453,16 +488,21 @@ def one_stage(stage, token, sdk, apk, digest, env, work, evidence, gpu):
     result = {"stage":stage, "status":"NOT_RUN"}
     try:
         # Nonexistent USB sentinel: the new ADB server cannot claim real hardware.
-        private = Owned("adb", [adb,"-L",f"tcp:127.0.0.1:{server_port}","--one-device","hg-no-usb-"+token,"server","nodaemon"], child, work/(stage+"-adb.log"))
+        private = Owned("adb", private_server_args(adb,server_port,token), child, work/(stage+"-adb.log"))
         try:
             wait_owned(private, (server_port,), child, seconds=30)
         except HostFailure as err:
             raise Stop("Could not establish dedicated ADB host server") from err
+        require_owned(private,(server_port,),child)
         need(not other_transport(adb, child, server_port), "Other transport on dedicated ADB host before fresh boot")
         emulator = Owned("emulator", [sdk/"emulator/emulator.exe","-avd",name,"-port",str(port),"-accel","on","-no-window",
                     "-no-snapshot","-no-boot-anim","-no-audio","-wipe-data","-gpu",gpu,"-memory","3072","-cores","2"], child, work/(stage+"-emulator.log"))
         wait_owned(emulator, (port,port+1), child, seconds=90)
-        lab = LocalLab(SimpleNamespace(serial=serial,avd=name,apk=apk,out=evidence/stage,stage=stage), adb, server_port)
+        def transport_guard():
+            require_owned(private,(server_port,),child)
+            require_owned(emulator,(port,port+1),child)
+        transport_guard()
+        lab = LocalLab(SimpleNamespace(serial=serial,avd=name,apk=apk,out=evidence/stage,stage=stage), adb, server_port, transport_guard)
         # smoke's ADB subprocesses inherit only this restricted environment.
         saved = dict(os.environ)
         os.environ.clear(); os.environ.update(child)
@@ -473,13 +513,16 @@ def one_stage(stage, token, sdk, apk, digest, env, work, evidence, gpu):
                 if time.monotonic()>=until or emulator.poll() is not None:
                     raise HostFailure("AOSP boot did not complete")
                 time.sleep(2)
+            transport_guard()
             need(not other_transport(adb,child,server_port,serial), "Unexpected device on private ADB server")
+            transport_guard()
             lab.identity()
             out=evidence/stage; out.mkdir(exist_ok=True)
             # Exact smoke assertion messages and pixel metrics, all synthetic.
             with (out/"harness.log").open("w",encoding="utf-8") as log:
                 with contextlib.redirect_stdout(Tee(sys.stdout,log)):
                     lab.run_tests()  # actual #77 UI assertions, including real Back/pixel measurements
+                    transport_guard()
                     firewall(lab, uid=True)
             result["status"] = "PASS"
         except HostFailure:
@@ -548,11 +591,14 @@ def main():
     # No filesystem/device writes in preflight mode. Git optional locks disabled.
     preflight_env=dict(env,TEMP=str(lab.parent),TMP=str(lab.parent))
     head=check_source(git,preflight_env)
+    absent_lab(lab)
     gpu=tools_preflight(sdk,java,git,preflight_env,lab)
+    absent_lab(lab)
     print("PASS read-only preflight; no adb/device writes or SDK installations; app",APP,"qa",head,"renderer",gpu,flush=True)
     if not a.execute_local_neutral:
         return 0
     no_other_devices(preflight_env)
+    absent_lab(lab)
     lab.mkdir()  # exclusive creation; no reuse or deletion of pre-existing paths
     for p in ("home/.android","home/roaming","home/local","tmp","gradle","avd","evidence"):
         (lab/p).mkdir(parents=True,exist_ok=False)
