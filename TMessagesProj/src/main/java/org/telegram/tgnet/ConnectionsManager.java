@@ -421,7 +421,10 @@ public class ConnectionsManager extends BaseController {
     }
 
     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
-        if (BuildVars.LOGS_ENABLED) {
+        // Initial login contains sensitive request/response data. Keep it out of Java request dumps even
+        // if the app-wide debug preference is on; the diagnostic UI uses only allowlisted status fields.
+        final boolean sensitiveLogin = object instanceof TLRPC.TL_auth_sendCode;
+        if (BuildVars.LOGS_ENABLED && !sensitiveLogin) {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
         try {
@@ -459,7 +462,7 @@ public class ConnectionsManager extends BaseController {
                         error = new TLRPC.TL_error();
                         error.code = errorCode;
                         error.text = errorText;
-                        if (BuildVars.LOGS_ENABLED && error.code != -2000) {
+                        if (BuildVars.LOGS_ENABLED && !sensitiveLogin && error.code != -2000) {
                             FileLog.e(object + " got error " + error.code + " " + error.text);
                         }
                     }
@@ -480,7 +483,7 @@ public class ConnectionsManager extends BaseController {
                     if (resp != null) {
                         resp.networkType = networkType;
                     }
-                    if (BuildVars.LOGS_ENABLED) {
+                    if (BuildVars.LOGS_ENABLED && !sensitiveLogin) {
                         FileLog.d("java received " + resp + (error != null ? " error = " + error : "") + " messageId = 0x" + Long.toHexString(requestMsgId));
                         FileLog.dumpResponseAndRequest(currentAccount, object, resp, error, requestMsgId, finalStartRequestTime, requestToken);
                     }

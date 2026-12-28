@@ -21,6 +21,9 @@ for branch in ['SESSION_PASSWORD_NEEDED','PHONE_NUMBER_INVALID','PHONE_PASSWORD_
     assert branch in callback and callback.index(branch) < callback.index('showSendCodeDiagnostic(error.code')
 assert 'RequestFlagWithoutLogin | ConnectionsManager.RequestFlagTryDifferentDc | ConnectionsManager.RequestFlagEnableUnauthorized' in callback
 assert 'errorText != null || (errorCode != 0 && object instanceof TLRPC.TL_auth_sendCode)' in cm
+transport=cm.split('private void sendRequestInternal(',1)[1].split('private final ConcurrentHashMap<Integer, RequestCallbacks>',1)[0]
+assert 'sensitiveLogin = object instanceof TLRPC.TL_auth_sendCode' in transport
+assert transport.count('BuildVars.LOGS_ENABLED && !sensitiveLogin') == 3
 msg=phone.split('private void showSendCodeDiagnostic(Integer code, LoginCodeDiagnostic.Kind kind)',1)[1].split('private boolean numberFilled;',1)[0]
 assert all(x in msg for x in ('kind.name()', 'Integer.toString(code)', 'LoginCodeDiagnostic.connection(', 'needShowAlert'))
 assert not any(x in msg for x in ('error.text','phoneField','FileLog.','sendRequest(', 'getSmsHash'))

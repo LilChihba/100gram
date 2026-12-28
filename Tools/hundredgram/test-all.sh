@@ -8,3 +8,4 @@ python3 Tools/hundredgram-tests/manager_ui.py
 python3 Tools/hundredgram/test_examples_brand.py
 python3 Tools/hundredgram/draft-test/test.py
 python3 Tools/hundredgram/login-test/test.py
+python3 Tools/hundredgram/login-test/dialog.py
