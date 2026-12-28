@@ -2903,6 +2903,13 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (getParentActivity() == null || nextPressed || isRequestingFirebaseSms) {
                 return;
             }
+            if (!BuildVars.isHundredgramLoginConfigured()) {
+                boolean ru = "ru".equals(java.util.Locale.getDefault().getLanguage());
+                needShowAlert("100gram", ru
+                    ? "Это сборка для проверки плагинов. Вход в Telegram не настроен: нужны собственные параметры API приложения. Номер телефона не отправлен."
+                    : "This is a plugin test build. Telegram login is not configured. This app needs its own API credentials. Your phone number was not sent.");
+                return;
+            }
 
             TelephonyManager tm = (TelephonyManager) ApplicationLoader.applicationContext.getSystemService(Context.TELEPHONY_SERVICE);
             if (BuildVars.DEBUG_VERSION) {

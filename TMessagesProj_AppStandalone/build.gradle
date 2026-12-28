@@ -46,22 +46,7 @@ android {
         localeFilters += ["zz"]
     }
 
-    signingConfigs {
-        debug {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
-        }
-
-        release {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
-        }
-    }
-
+    // Standalone APKs are unsigned; sign only the final artifact with an app-owned certificate.
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -83,7 +68,7 @@ android {
             matchingFallbacks = ['release']
             debuggable false
             jniDebuggable false
-            signingConfig signingConfigs.release
+            signingConfig null
             applicationIdSuffix ".web"
             minifyEnabled true
             shrinkResources true
@@ -105,7 +90,11 @@ android {
     productFlavors {
         afat {
             ndk {
-                abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                if (project.hasProperty('hundredgramAbi')) {
+                    abiFilters project.property('hundredgramAbi')
+                } else {
+                    abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                }
             }
             sourceSets.standalone {
                 manifest.srcFile '../TMessagesProj/config/release/AndroidManifest_standalone.xml'
@@ -149,4 +138,5 @@ telegramApp {
     apkName = "app.apk"
 }
 
-apply plugin: 'com.google.gms.google-services'
+// The public upstream JSON describes Telegram, not this app. Never process it.
+apply from: rootProject.file('Tools/hundredgram/firebase.gradle')
