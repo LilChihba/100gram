@@ -251,8 +251,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private boolean needUpdateBackupViewColor;
     private boolean whiteInactiveIcon;
+    private boolean whiteInactiveText;
 
-    /** Home-tab-only visual override; labels and real profile avatars keep their native colors. */
+    /** Home-tab-only icon override; real profile avatars keep their own colors. */
     public void setWhiteInactiveIcon(boolean value) {
         if (whiteInactiveIcon == value) return;
         whiteInactiveIcon = value;
@@ -260,9 +261,18 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         invalidate();
     }
 
+    /** Optional label override for inactive home tabs only, without tinting the avatar. */
+    public void setWhiteInactiveText(boolean value) {
+        if (whiteInactiveText == value) return;
+        whiteInactiveText = value;
+        applyColors();
+        invalidate();
+    }
+
     private void applyColors() {
         final int color = ColorUtils.blendARGB(colorDefault, colorSelected, isSelectedAnimator.getFloatValue());
-        final int colorText = ColorUtils.blendARGB(colorDefault, colorSelectedText, isSelectedAnimator.getFloatValue());
+        final int colorText = ColorUtils.blendARGB(whiteInactiveText ? Color.WHITE : colorDefault,
+                colorSelectedText, isSelectedAnimator.getFloatValue());
 
         final PorterDuffColorFilter filter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
         if (backupImageView != null && needUpdateBackupViewColor) {

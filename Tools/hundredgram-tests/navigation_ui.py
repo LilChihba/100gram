@@ -79,12 +79,13 @@ icon_policy = shell.split("private void updateHomeTabIconColors()", 1)[1].split(
 assert "HundredGramGraphitePalette.applies(getResourceProvider())" in icon_policy
 assert all(f"tabs[{index}].setWhiteInactiveIcon(white)" in icon_policy
            for index in ("INDEX_CHATS", "INDEX_CONTACTS", "INDEX_SETTINGS"))
-assert "INDEX_PROFILE" not in icon_policy
+assert "tabs[INDEX_PROFILE].setWhiteInactiveIcon" not in icon_policy
+assert "for (GlassTabView tab : tabs)" in icon_policy and "tab.setWhiteInactiveText(white)" in icon_policy
 assert "updateHomeTabIconColors();" in shell.split("private void blur3_updateColors()", 1)[1]
 tab = (ui / "Components/glass/GlassTabView.java").read_text()
 colors = tab.split("private void applyColors()", 1)[1].split("@Override", 1)[0]
 assert "ColorUtils.blendARGB(Color.WHITE, colorSelected, isSelectedAnimator.getFloatValue())" in colors
-assert "ColorUtils.blendARGB(colorDefault, colorSelectedText, isSelectedAnimator.getFloatValue())" in colors
+assert re.search(r"ColorUtils.blendARGB\(whiteInactiveText \? Color.WHITE : colorDefault,\s*colorSelectedText, isSelectedAnimator.getFloatValue\(\)\)", colors)
 assert "backupImageView.setColorFilter(filter)" in colors and "textView.setTextColor(colorText)" in colors
 assert "imageView.setColorFilter(iconColor == color ? filter : new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN))" in colors
 # Run the production tint method against a tiny Android color/filter fixture, rather
@@ -112,7 +113,7 @@ class TintProbe {
   }
   static class FakeText {int color;void setTextColor(int c){color=c;}}
   static class Animator {float f;float getFloatValue(){return f;}}
-  boolean whiteInactiveIcon,needUpdateBackupViewColor;
+  boolean whiteInactiveIcon,whiteInactiveText,needUpdateBackupViewColor;
   int colorDefault=0xffcecece,colorSelected=0xff88bfff,colorSelectedText=0xff7799aa;
   FakeImage backupImageView = new FakeImage(), imageView = new FakeImage();
   FakeText textView = new FakeText();
@@ -128,10 +129,21 @@ class TintProbe {
     t.needUpdateBackupViewColor=true;
     t.setWhiteInactiveIcon(true);
     t.verify(0xffffffff,0xffcecece,0xffcecece);
+    t.setWhiteInactiveText(true);
+    t.verify(0xffffffff,0xffffffff,0xffcecece);
     t.isSelectedAnimator.f=1f;t.applyColors();
     t.verify(0xff88bfff,0xff7799aa,0xff88bfff);
-    t.isSelectedAnimator.f=0f;t.setWhiteInactiveIcon(false);
+    // Theme changes clear both local overrides and restore their native values.
+    t.isSelectedAnimator.f=0f;t.setWhiteInactiveIcon(false);t.setWhiteInactiveText(false);
     t.verify(0xffcecece,0xffcecece,0xffcecece);
+    TintProbe profile=new TintProbe();
+    profile.needUpdateBackupViewColor=false;profile.backupImageView.color=0x12345678;
+    profile.setWhiteInactiveText(true);
+    profile.verify(0xffcecece,0xffffffff,0x12345678);
+    profile.isSelectedAnimator.f=1f;profile.applyColors();
+    profile.verify(0xff88bfff,0xff7799aa,0x12345678);
+    profile.isSelectedAnimator.f=0f;profile.setWhiteInactiveText(false);
+    profile.verify(0xffcecece,0xffcecece,0x12345678);
     TintProbe untouched=new TintProbe();
     untouched.needUpdateBackupViewColor=false;untouched.backupImageView.color=0x12345678;
     untouched.applyColors();
@@ -145,7 +157,7 @@ with tempfile.TemporaryDirectory() as test_dir:
     javac = [shutil.which("javac")] if shutil.which("javac") else ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
     subprocess.run(javac + ["-d", test_dir, str(probe_file)], check=True)
     subprocess.run(["java", "-cp", test_dir, "TintProbe"], check=True)
-print("Idle header routes and production icon tint: inactive white on home dark only, selected and text unchanged, native avatar untouched.")
+print("Idle header routes and production icon/label tint: inactive icons and all four labels white on home dark only; selected and native avatar untouched.")
 
 assert "actionBar.setTitle(getString(R.string.ArchivedChats));" in dialogs
 assert "actionBar.setTitle(DialogObject.getName(community));" in dialogs
