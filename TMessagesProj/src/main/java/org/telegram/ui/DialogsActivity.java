@@ -7362,7 +7362,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 hideActionMode(true);
             }
             return false;
-        } else if (animatorSearchVisible.getValue()) {
+        } else if (searching || animatorSearchVisible.getValue()) {
             if (invoked) {
                 fragmentSearchField.editText.getText().clear();
                 fragmentSearchFieldWatcher.toggleSearch(false);
