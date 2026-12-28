@@ -108,6 +108,7 @@ run_stage() {
 case "${HG_UI_SUITE:-all}" in
   all) stages=(entry manager navigation light dark accent large-ru rtl-ar profile-empty profile-metadata profile-estimate peer-profile) ;;
   v3-recheck) stages=(profile-metadata dark navigation light accent large-ru) ;;
+  v4-profile-probe) stages=(profile-metadata profile-empty peer-profile) ;;
   *) echo "Invalid scenario selection"; exit 90 ;;
 esac
 failed=()
