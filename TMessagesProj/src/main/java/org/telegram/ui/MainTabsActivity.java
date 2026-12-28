@@ -101,6 +101,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     // together, keeping each page, label, gesture and selected indicator in sync.
     private final boolean rtlTabs = LocaleController.isRTL;
 
+    // The chrome follows the visible page. Settings, Profile and the feed retain the native theme.
+    private final Theme.ResourcesProvider tabSurfaceColors = key -> HundredGramChatPalette.color(
+            viewPager == null || viewPager.getCurrentPosition() == indexToPosition(INDEX_CHATS), getResourceProvider(), key);
+
     private int indexToPosition(int index) {
         return rtlTabs ? TABS_COUNT - 1 - index : index;
     }
@@ -148,7 +152,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         source.setupRenderer(new RenderNodeWithHash.Renderer() {
             @Override
             public void renderNodeCalculateHash(IBlur3Hash hash) {
-                hash.add(getThemedColor(Theme.key_windowBackgroundWhite));
+                hash.add(tabSurfaceColors.getColor(Theme.key_windowBackgroundWhite));
                 hash.add(SharedConfig.chatBlurEnabled());
 
                 for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
@@ -181,7 +185,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 final int width = fragmentView.getMeasuredWidth();
                 final int height = fragmentView.getMeasuredHeight();
 
-                canvas.drawColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                canvas.drawColor(tabSurfaceColors.getColor(Theme.key_windowBackgroundWhite));
 
                 for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
                     final FragmentState state = fragmentsArr.valueAt(a);
@@ -243,7 +247,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private int getEstBackgroundColor() {
         return ColorUtils.blendARGB(
                 getThemedColor(Theme.key_windowBackgroundGray),
-                getThemedColor(Theme.key_windowBackgroundWhite),
+                HundredGramChatPalette.color(true, getResourceProvider(), Theme.key_windowBackgroundWhite),
                 viewPager != null ? viewPager.getPositionVisibility(indexToPosition(INDEX_CHATS)) : 1);
     }
 
@@ -306,17 +310,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         super.createView(context);
         tabletLayout = false;
 
-        tabsView = new MainTabsLayout(context, resourceProvider);
+        final Theme.ResourcesProvider tabColors = resourceProvider != null ? resourceProvider : tabSurfaceColors;
+        tabsView = new MainTabsLayout(context, tabColors);
         tabsView.setClipChildren(false);
         tabsView.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4));
         tabsView.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
 
         tabs = new GlassTabView[TABS_COUNT];
         final int[] labels = {R.string.HgNavChats, R.string.HgNavFeed, R.string.HgNavSettings, R.string.HgNavProfile};
-        tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, labels[INDEX_CHATS]);
-        tabs[INDEX_FEED] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.NEWS, labels[INDEX_FEED]);
-        tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.SETTINGS, labels[INDEX_SETTINGS]);
-        tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, resourceProvider, currentAccount, labels[INDEX_PROFILE]);
+        tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.CHATS, labels[INDEX_CHATS]);
+        tabs[INDEX_FEED] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.NEWS, labels[INDEX_FEED]);
+        tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.SETTINGS, labels[INDEX_SETTINGS]);
+        tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, tabColors, currentAccount, labels[INDEX_PROFILE]);
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
         tabs[INDEX_PROFILE].setOnLongClickListener(this::openAccountSelector);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CHATS]);
@@ -363,7 +368,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         iBlur3FactoryGlass.setSourceRootView(viewPositionWatcher, contentView);
         iBlur3FactoryGlass.setLiquidGlassEffectAllowed(true);
 
-        tabsViewBackground = iBlur3FactoryGlass.create(tabsView, BlurredBackgroundProviderImpl.mainTabs(resourceProvider));
+        tabsViewBackground = iBlur3FactoryGlass.create(tabsView, BlurredBackgroundProviderImpl.mainTabs(tabColors));
         tabsViewBackground.setRadius(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f));
         tabsViewBackground.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
         tabsView.setBackground(tabsViewBackground);
@@ -683,7 +688,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             selectTab(viewPager.getCurrentPosition(), true);
             setGestureSelectedOverride(0, false);
         }
-        blur3_invalidateBlur();
+        blur3_updateColors();
 
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
