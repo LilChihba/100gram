@@ -262,21 +262,29 @@ class CalendarOverlayTest(unittest.TestCase):
         lab.viewport=(0,0,1080,1920)
         lab.shell=Mock()
         lab.capture=Mock()
+        lab.probe_frame=Mock(return_value=(1080,1920,12,b""))
+        lab.changed_fraction=Mock(return_value=.1)
+        lab.shell.return_value="Physical density: 400"
         lab.screen=Mock(return_value=ET.fromstring("<hierarchy/>"))
         lab.nodes=Mock(side_effect=[[],[([900,800,1020,920],{})],[],[],[([900,800,1020,920],{})]])
         lab.wait=Mock(return_value=([450,925,1000,1050],{}))
         with contextlib.redirect_stdout(io.StringIO()):
             lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
-        self.assertEqual(lab.shell.call_args_list,[unittest.mock.call("input","tap","960","860"),
+        self.assertEqual(lab.shell.call_args_list,[unittest.mock.call("wm","density"),
+                                                  unittest.mock.call("input","tap","960","860"),
                                                   unittest.mock.call("input","tap","725","987")])
         lab.wait.assert_called_once_with("Official date",seconds=6)
-        lab.capture.assert_called_once_with("profile-date")
+        self.assertEqual(lab.capture.call_args_list,[unittest.mock.call("profile-date-before"),
+                                                     unittest.mock.call("profile-date")])
 
     @patch("smoke.time.sleep")
     def test_does_not_accept_missing_visible_message(self, delay):
         lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
         lab.shell=Mock()
         lab.capture=Mock()
+        lab.probe_frame=Mock(return_value=(1080,1920,12,b""))
+        lab.changed_fraction=Mock(return_value=0)
+        lab.shell.return_value="Physical density: 400"
         lab.nodes=Mock(return_value=[])
         lab.wait=Mock(side_effect=RuntimeError("missing visible tooltip"))
         with self.assertRaisesRegex(RuntimeError,"missing visible tooltip"):
