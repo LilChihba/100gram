@@ -32,6 +32,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.opengl.GLES20;
 import android.opengl.GLUtils;
+import android.os.Build;
 import android.os.Looper;
 import android.os.Parcelable;
 import android.text.SpannableStringBuilder;
@@ -43,8 +44,10 @@ import android.view.Gravity;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -103,6 +106,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     private ViewPager viewPager;
     private BottomPagesView bottomPages;
     private TextView switchLanguageTextView;
+    private TextView pluginsEntry;
     private GradientDrawable startMessagingButtonBackground;
     private TextView startMessagingButton;
     private FrameLayout frameLayout2;
@@ -163,8 +167,15 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         actionBar.setAddToContainer(false);
 
+        // Reserve a real footer instead of overlaying the plugin entry on the
+        // full-screen pager/status bar. The existing onboarding content can
+        // scroll if the remaining viewport is short.
+        LinearLayout introRoot = new LinearLayout(context);
+        introRoot.setOrientation(LinearLayout.VERTICAL);
         ScrollView scrollView = new ScrollView(context);
         scrollView.setFillViewport(true);
+        introRoot.addView(scrollView, new LinearLayout.LayoutParams(
+                LayoutHelper.MATCH_PARENT, 0, 1f));
 
         RLottieImageView themeIconView = new RLottieImageView(context);
         FrameLayout themeFrameLayout = new FrameLayout(context);
@@ -424,11 +435,25 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         });
 
         frameContainerView.addView(themeFrameLayout, LayoutHelper.createFrame(64, 64, Gravity.TOP | Gravity.RIGHT, 0, themeMargin, themeMargin, 0));
-        TextView pluginsEntry = org.telegram.ui.hundredgram.PluginManagerActivity.entry(context, () -> org.telegram.ui.hundredgram.PluginManagerActivity.open(getParentActivity()));
-        frameContainerView.addView(pluginsEntry, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 48, Gravity.TOP | Gravity.LEFT,
-                12, themeMargin + (AndroidUtilities.isTablet() ? 0 : (int) Math.ceil(AndroidUtilities.statusBarHeight / AndroidUtilities.density)), 0, 0));
+        pluginsEntry = org.telegram.ui.hundredgram.PluginManagerActivity.entry(context, () -> org.telegram.ui.hundredgram.PluginManagerActivity.open(getParentActivity()));
+        pluginsEntry.setMinHeight(dp(48));
+        FrameLayout pluginsFooter = new FrameLayout(context);
+        pluginsFooter.addView(pluginsEntry, LayoutHelper.createFrame(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+        introRoot.addView(pluginsFooter, new LinearLayout.LayoutParams(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        // Android 15 edge-to-edge and earlier navigation modes can put the
+        // bottom system controls over this root. Keep the clickable footer
+        // above the actual navigation/cutout insets, even after rotation.
+        introRoot.setOnApplyWindowInsetsListener((view, insets) -> {
+            applyPluginFooterInsets(introRoot, pluginsFooter, insets);
+            return insets; // Do not steal insets from native onboarding views.
+        });
+        introRoot.addOnLayoutChangeListener((view, l, top, r, b, oldL, oldT, oldR, oldB) ->
+                applyPluginFooterInsets(introRoot, pluginsFooter, null));
+        introRoot.requestApplyInsets();
 
-        fragmentView = scrollView;
+        fragmentView = introRoot;
 
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.suggestedLangpack);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.configLoaded);
@@ -440,6 +465,32 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         updateColors(false);
 
         return fragmentView;
+    }
+
+    private static void applyPluginFooterInsets(View root, FrameLayout footer, WindowInsets delivered) {
+        final WindowInsets window = root.getRootWindowInsets();
+        final WindowInsets current = window != null ? window : delivered;
+        int left = 0, right = 0, bottom = 0;
+        if (current != null) {
+            left = current.getSystemWindowInsetLeft();
+            right = current.getSystemWindowInsetRight();
+            bottom = current.getSystemWindowInsetBottom();
+            if (Build.VERSION.SDK_INT >= 28 && current.getDisplayCutout() != null) {
+                left = Math.max(left, current.getDisplayCutout().getSafeInsetLeft());
+                right = Math.max(right, current.getDisplayCutout().getSafeInsetRight());
+                bottom = Math.max(bottom, current.getDisplayCutout().getSafeInsetBottom());
+            }
+        }
+        // Some window layouts already reserve part of the navigation bar.
+        // Conservatively retaining that small extra inset is harmless and
+        // keeps the entry safe on both edge-to-edge and inset root layouts.
+        int horizontal = dp(16), vertical = dp(2);
+        if (footer.getPaddingLeft() != horizontal + left ||
+                footer.getPaddingTop() != vertical ||
+                footer.getPaddingRight() != horizontal + right ||
+                footer.getPaddingBottom() != vertical + bottom) {
+            footer.setPadding(horizontal + left, vertical, horizontal + right, vertical + bottom);
+        }
     }
 
     @SuppressLint("SourceLockedOrientationActivity")
@@ -962,7 +1013,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         return SimpleThemeDescription.createThemeDescriptions(() -> updateColors(true), Theme.key_windowBackgroundWhite,
                 Theme.key_windowBackgroundWhiteBlueText4, Theme.key_chats_actionBackground, Theme.key_chats_actionPressedBackground,
-                Theme.key_featuredStickers_buttonText, Theme.key_windowBackgroundWhiteBlackText);
+                Theme.key_featuredStickers_buttonText, Theme.key_windowBackgroundWhiteBlackText,
+                Theme.key_windowBackgroundWhiteBlueText, Theme.key_listSelector);
     }
 
     private void updateColors(boolean fromTheme) {
@@ -970,6 +1022,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         logoDrawable.setColorFilter(Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultTitle), 0.9f), PorterDuff.Mode.MULTIPLY);
         fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+        if (pluginsEntry != null) {
+            pluginsEntry.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
+            Theme.setSelectorDrawableColor(pluginsEntry.getBackground(), Theme.getColor(Theme.key_listSelector), true);
+        }
         startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
         startMessagingButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), Color.TRANSPARENT, Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
         darkThemeDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_addButton), PorterDuff.Mode.SRC_IN));
@@ -1029,6 +1085,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
             if (switchLanguageTextView != null) {
                 switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+            }
+            if (pluginsEntry != null) {
+                pluginsEntry.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
+                Theme.setSelectorDrawableColor(pluginsEntry.getBackground(), Theme.getColor(Theme.key_listSelector), true);
             }
             if (startMessagingButton != null) {
                 startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
