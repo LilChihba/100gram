@@ -32,9 +32,9 @@ class ProfileArtworkTest(unittest.TestCase):
         request = CELL.split("private void requestNativeArtwork()", 1)[1].split("private void showSharedArtwork", 1)[0]
         self.assertIn("nativeLookupAttempted || document == null || documentKey == null", request)
         self.assertIn("nativeLookupAttempted = true;", request)
-        self.assertIn(">= dp(50)", request)
+        self.assertIn(">= dp(ARTWORK_SIZE_DP)", request)
         self.assertIn("MessageObject.getArtworkUrl(document, false)", request)
-        self.assertIn('artwork.setImage(ImageLocation.getForPath(artworkUrl), null, fallback, "50_50", null, null, 0, 1, document);', request)
+        self.assertIn('artwork.setImage(ImageLocation.getForPath(artworkUrl), null, fallback, ARTWORK_THUMB_FILTER, null, null, 0, 1, document);', request)
         for forbidden in ("playMessage(", "loadFile(", "sendRequest(", "getForDocument(document)", "getPathToMessage(", "seekTo(", "openProfileMusic("):
             self.assertNotIn(forbidden, request)
         self.assertIn("nativeLookupAttempted = false;", CELL)  # recycle/rebind starts fresh
@@ -52,6 +52,30 @@ class ProfileArtworkTest(unittest.TestCase):
         self.assertIn("documentKey.equals(args[0])", CELL)
         self.assertIn("sharedArtwork = null;", CELL)
         self.assertIn("artwork.setImageBitmap((Bitmap) null);", CELL)
+
+    def test_larger_art_reserves_label_width_and_scales_height(self):
+        self.assertIn("CARD_HEIGHT_DP = 110", CELL)
+        self.assertIn("ARTWORK_SIZE_DP = 80", CELL)
+        self.assertIn("ARTWORK_RADIUS_DP = 14", CELL)
+        self.assertIn('ARTWORK_THUMB_FILTER = "80_80"', CELL)
+        self.assertIn("card.setMinimumHeight(dp(CARD_HEIGHT_DP))", CELL)
+        self.assertIn("new FrameLayout.LayoutParams(-1, -2)", CELL)
+        self.assertIn("new LinearLayout.LayoutParams(0, -2, 1f)", CELL)
+        self.assertIn("imageParams.width = imageParams.height = side", CELL)
+        self.assertIn("text.setSingleLine(true)", CELL)
+        self.assertIn("TextUtils.TruncateAt.END", CELL)
+        self.assertIn("if (rtl) card.addView(labels, textParams)", CELL)
+        self.assertIn("if (!rtl) card.addView(labels, textParams)", CELL)
+        self.assertIn("title = label(context, 17, true, rtl)", CELL)
+        # Model the exact adaptive width guard in dp, without device/font assumptions.
+        for width in (160, 180, 240, 280, 320, 360, 480):
+            content = max(0, width - 2*12 - 2*14 - 12)
+            side = min(80, max(56, content - 116))
+            side = min(side, max(0, content - 56))
+            self.assertGreaterEqual(content - side, 56, width)
+            self.assertLessEqual(side, 80)
+            if width >= 320:
+                self.assertEqual(side, 80)
 
     def test_detached_card_and_real_pixels_drive_gradient(self):
         self.assertIn("setTag(RecyclerListView.TAG_NOT_SECTION)", CELL)
