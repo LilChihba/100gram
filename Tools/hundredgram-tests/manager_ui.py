@@ -20,6 +20,20 @@ assert not activity[0].findall("intent-filter")
 for route in routes:
     assert target+".open(getParentActivity())" in route
 assert "R.drawable.hg_plugin_mark" in routes[2]
+# The intro entry is a distinct inset-aware footer, not a status-bar/pager overlay.
+intro = routes[0]
+assert "introRoot.addView(scrollView" in intro
+assert re.search(r"introRoot\.addView\(scrollView, new LinearLayout\.LayoutParams\(\s*LayoutHelper\.MATCH_PARENT, 0, 1f\)\)", intro)
+assert "pluginsFooter.addView(pluginsEntry" in intro
+assert "introRoot.addView(pluginsFooter" in intro
+assert intro.index("introRoot.addView(scrollView") < intro.index("introRoot.addView(pluginsFooter")
+assert "frameContainerView.addView(pluginsEntry" not in intro
+assert "pluginsEntry.setMinHeight(dp(48))" in intro
+assert "introRoot.setOnApplyWindowInsetsListener" in intro
+assert "root.getRootWindowInsets()" in intro
+assert "current.getSystemWindowInsetBottom()" in intro
+assert "footer.setPadding(horizontal + left, vertical, horizontal + right, vertical + bottom)" in intro
+assert "fragmentView = introRoot" in intro
 for bucket in ("values", "values-ru"):
     strings = ET.parse(src / f"res/{bucket}/hg_plugins.xml").getroot()
     keys = [v.get("name") for v in strings]
