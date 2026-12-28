@@ -454,7 +454,8 @@ public class ConnectionsManager extends BaseController {
                             FileLog.fatal(e2);
                             return;
                         }
-                    } else if (errorText != null) {
+                    } else if (errorText != null || (errorCode != 0 && object instanceof TLRPC.TL_auth_sendCode)) {
+                        // For initial login retain a numeric RPC/native error even if no text crossed JNI.
                         error = new TLRPC.TL_error();
                         error.code = errorCode;
                         error.text = errorText;

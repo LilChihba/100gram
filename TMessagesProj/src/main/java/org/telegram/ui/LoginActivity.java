@@ -129,6 +129,7 @@ import org.telegram.messenger.AuthTokensHelper;
 import org.telegram.messenger.BillingController;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.hundredgram.LoginCodeDiagnostic;
 import org.telegram.messenger.CallReceiver;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.Emoji;
@@ -2024,6 +2025,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private boolean ignoreOnPhoneChange = false;
         private boolean ignoreOnPhoneChangePaste = false;
         private boolean nextPressed = false;
+        private final LoginCodeDiagnostic.Attempt sendCodeAttempt = new LoginCodeDiagnostic.Attempt();
         private boolean confirmedNumber = false;
 
         private int titleClickCount = 0;
@@ -2883,6 +2885,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public void onCancelPressed() {
+            sendCodeAttempt.cancel();
             nextPressed = false;
         }
 
@@ -3234,9 +3237,19 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             phoneInputData.phoneNumber = "+" + codeField.getText() + " " + phoneField.getText();
             phoneInputData.country = currentCountry;
             phoneInputData.patterns = phoneFormatMap.get(codeField.getText().toString());
+            final boolean loginCode = req instanceof TLRPC.TL_auth_sendCode;
+            final long attempt = sendCodeAttempt.begin();
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                // A manual stop, destroyed screen, or superseding attempt must not display a late result.
+                if (loginCode && (!sendCodeAttempt.isCurrent(attempt) || currentViewNum != VIEW_PHONE_INPUT
+                        || getParentActivity() == null || getParentActivity().isFinishing())) {
+                    return;
+                }
                 nextPressed = false;
-                if (error == null) {
+                if (loginCode && error == null && !(response instanceof TLRPC.auth_SentCode)) {
+                    showSendCodeDiagnostic(null, response == null
+                            ? LoginCodeDiagnostic.Kind.NO_RESPONSE : LoginCodeDiagnostic.Kind.UNEXPECTED_RESPONSE);
+                } else if (error == null) {
                     if (response instanceof TLRPC.TL_auth_sentCodeSuccess) {
                         final TLRPC.auth_Authorization auth = ((TLRPC.TL_auth_sentCodeSuccess) response).authorization;
                         if (auth instanceof TLRPC.TL_auth_authorizationSignUpRequired) {
@@ -3250,6 +3263,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         }
                     } else {
                         fillNextCodeParams(params, (TLRPC.auth_SentCode) response);
+                        // Some sentCode variants may leave the phone page unchanged (e.g. unavailable verification).
+                        if (loginCode && currentViewNum == VIEW_PHONE_INPUT && !isRequestingFirebaseSms) {
+                            showSendCodeDiagnostic(null, LoginCodeDiagnostic.Kind.UNEXPECTED_RESPONSE);
+                        }
                     }
                 } else {
                     if (error.text != null) {
@@ -3290,9 +3307,14 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("CodeExpired", R.string.CodeExpired));
                         } else if (error.text.startsWith("FLOOD_WAIT")) {
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("FloodWait", R.string.FloodWait));
+                        } else if (loginCode) {
+                            // AlertsCreator has no auth.sendCode handler (and ignores status 406).
+                            showSendCodeDiagnostic(error.code, LoginCodeDiagnostic.classify(error.code, error.text));
                         } else if (error.code != -1000) {
                             AlertsCreator.processError(currentAccount, error, LoginActivity.this, req, phoneInputData.phoneNumber);
                         }
+                    } else if (loginCode) {
+                        showSendCodeDiagnostic(error.code, LoginCodeDiagnostic.classify(error.code, null));
                     }
                 }
                 if (!isRequestingFirebaseSms) {
@@ -3300,6 +3322,19 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 }
             }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagTryDifferentDc | ConnectionsManager.RequestFlagEnableUnauthorized);
             needShowProgress(reqId);
+        }
+
+        private void showSendCodeDiagnostic(Integer code, LoginCodeDiagnostic.Kind kind) {
+            Activity activity = getParentActivity();
+            if (activity == null || activity.isFinishing()) {
+                return;
+            }
+            String number = code == null ? activity.getString(R.string.hg_login_no_error_code) : Integer.toString(code);
+            String connection = LoginCodeDiagnostic.connection(ConnectionsManager.getInstance(currentAccount).getConnectionState()).name();
+            // The input to this dialog is a fixed enum, optional numeric status and fixed connection state.
+            // Never include phone numbers, request parameters, raw RPC error messages or verification data.
+            needShowAlert(activity.getString(R.string.hg_login_send_code_title),
+                    activity.getString(R.string.hg_login_send_code_message, kind.name(), number, connection));
         }
 
         private boolean numberFilled;
@@ -3455,6 +3490,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public void onDestroyActivity() {
+            sendCodeAttempt.cancel();
             super.onDestroyActivity();
             if (cancelRequestingPasskey != null) {
                 cancelRequestingPasskey.run();
