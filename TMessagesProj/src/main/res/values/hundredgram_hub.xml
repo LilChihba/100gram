@@ -39,4 +39,6 @@
     <string name="hg_hub_custom_gestures">Gestures</string>
     <string name="hg_hub_custom_note">Navigation layout and gestures are shown for preview.</string>
     <string name="hg_hub_custom_tools">Useful features</string>
+    <string name="hg_hub_source_value" translatable="false">GitHub</string>
+    <string name="hg_hub_docs_value" translatable="false">.md</string>
 </resources>

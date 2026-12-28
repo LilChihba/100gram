@@ -162,7 +162,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
 
         if (page != Page.HOME) {
             TextView title = label(context, getString(page.label), 20, Tone.INK, true);
-            title.setGravity(Gravity.CENTER);
+            title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             title.setSingleLine(true);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             heading(title);
@@ -214,8 +214,8 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         action(categories, R.string.hg_hub_plugins, R.drawable.hg_plugin_mark, this::plugins);
         section(R.string.hg_hub_links);
         LinearLayout links = card();
-        action(links, R.string.hg_hub_source, R.drawable.hg_hub_code, () -> Browser.openUrl(getParentActivity(), SOURCE));
-        action(links, R.string.hg_hub_docs, R.drawable.hg_hub_docs, () -> Browser.openUrl(getParentActivity(), GUIDE));
+        action(links, R.string.hg_hub_source, R.drawable.hg_hub_code, R.string.hg_hub_source_value, () -> Browser.openUrl(getParentActivity(), SOURCE));
+        action(links, R.string.hg_hub_docs, R.drawable.hg_hub_docs, R.string.hg_hub_docs_value, () -> Browser.openUrl(getParentActivity(), GUIDE));
     }
 
     private void plugins() { PluginManagerActivity.open(getParentActivity()); }
@@ -314,13 +314,17 @@ public final class HundredGramSettingsActivity extends BaseFragment {
     }
 
     private void action(LinearLayout card, int res, int icon, Runnable click) {
+        action(card, res, icon, 0, click);
+    }
+
+    private void action(LinearLayout card, int res, int icon, int trailingValue, Runnable click) {
         divider(card, 56);
         Context c = card.getContext();
         LinearLayout row = row(card);
         RippleDrawable touch = new RippleDrawable(ColorStateList.valueOf(color(Tone.PRESS)), null, shape(Color.WHITE, 0));
         row.setBackground(touch);
         bind(() -> touch.setColor(ColorStateList.valueOf(color(Tone.PRESS))));
-        row.setContentDescription(getString(res));
+        row.setContentDescription(trailingValue == 0 ? getString(res) : getString(res) + ", " + getString(trailingValue));
         row.setFocusable(true);
         row.setOnClickListener(v -> click.run());
         ImageView image = new ImageView(c);
@@ -332,6 +336,13 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         title.setPaddingRelative(dp(16), dp(9), 0, dp(9));
         title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (trailingValue != 0) {
+            TextView value = label(c, getString(trailingValue), 14, Tone.ACCENT, false);
+            value.setPaddingRelative(dp(8), dp(9), 0, dp(9));
+            value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(value, new LinearLayout.LayoutParams(WRAP, WRAP));
+        }
     }
 
     private LinearLayout row(LinearLayout card) {
