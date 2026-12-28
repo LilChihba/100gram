@@ -1,7 +1,7 @@
 name: 100gram offline Android UI
 on:
   push:
-    branches: [integration/ui-shell-v2, integration/ui-polish-v3]
+    branches: [integration/ui-shell-v2, integration/ui-polish-v3, qa/v4-profile-neutral-638e163]
     paths:
       - 'TMessagesProj/**'
       - 'TMessagesProj_*/**'
@@ -21,14 +21,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   emulator:
-    if: github.repository == 'LilChihba/100gram'
+    if: github.repository == 'LilChihba/100gram' && (github.ref != 'refs/heads/qa/v4-profile-neutral-638e163' || (github.event_name == 'push' && github.event.before == 'b67b8b7aebb200f8a41729c02e3f8c7cafb9fcdc'))
     runs-on: ubuntu-24.04
     timeout-minutes: 165
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 6
       - name: Pinned native source + runner disk
         shell: bash
         run: |
@@ -81,6 +81,19 @@ jobs:
               export HG_UI_SUITE=v3-recheck
               echo 'Exact QA-only recheck of missing scenarios; previous successful scenarios from run 52323992060.'
             fi
+          fi
+          # One-time neutral profile probe; exact QA parent + QA-only diff required.
+          # This branch is not merged, and subsequent branch pushes skip the emulator job.
+          if [[ "$GITHUB_REF_NAME" == qa/v4-profile-neutral-638e163 ]]; then
+            [[ "$PREVIOUS_PUSH_SHA" == b67b8b7aebb200f8a41729c02e3f8c7cafb9fcdc ]]
+            base=802ca983ab560b498bc6de9b2dd9da2c3eb0c511
+            git cat-file -e "$base^{commit}"
+            changed="$(git diff --name-only "$base" HEAD)"
+            if [[ -z "$changed" ]] || grep -Ev '^(\.github/workflows/hundredgram-offline-ui\.yml|Tools/hundredgram/ui-shell-qa/[^/]+)$' <<<"$changed"; then
+              echo 'Refusing probe: expected a nonempty QA-only diff'; exit 1
+            fi
+            export HG_UI_SUITE=v4-profile-probe
+            echo 'One-time focused profile probe on exact unchanged product sources 638e163 (QA base 802ca983).'
           fi
           bash Tools/hundredgram/ui-shell-qa/ci-emulator.sh
       - name: Upload only allowlisted synthetic UI screenshots
@@ -136,5 +149,13 @@ jobs:
             ${{ runner.temp }}/hg-ui/diagnostic-rtl-ar.png
             ${{ runner.temp }}/hg-ui/diagnostic-profile-empty.png
             ${{ runner.temp }}/hg-ui/diagnostic-profile-metadata.png
+            ${{ runner.temp }}/hg-ui/profile-probe-rich.png
+            ${{ runner.temp }}/hg-ui/profile-probe-empty.png
+            ${{ runner.temp }}/hg-ui/profile-date-before.png
+            ${{ runner.temp }}/hg-ui/profile-date-unavailable-before.png
+            ${{ runner.temp }}/hg-ui/peer-profile-date-before.png
+            ${{ runner.temp }}/hg-ui/profile-date-mid.png
+            ${{ runner.temp }}/hg-ui/profile-date-unavailable-mid.png
+            ${{ runner.temp }}/hg-ui/peer-profile-date-mid.png
           if-no-files-found: ignore
           retention-days: 3
