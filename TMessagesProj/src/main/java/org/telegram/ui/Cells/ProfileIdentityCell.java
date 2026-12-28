@@ -81,8 +81,10 @@ public final class ProfileIdentityCell extends LinearLayout {
         });
         calendar.setFocusable(true);
         LayoutParams cp = new LayoutParams(0, -2, 1f);
-        LayoutParams cal = new LayoutParams(dp(48), dp(48));
-        if (rtl) cal.leftMargin = dp(6); else cal.rightMargin = dp(6);
+        // Match TextDetailCell's native QR slot, using physical margins for Telegram's locale RTL.
+        LayoutParams cal = new LayoutParams(dp(TextDetailCell.TRAILING_ACTION_SIZE_DP), dp(TextDetailCell.TRAILING_ACTION_SIZE_DP));
+        if (rtl) cal.leftMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP);
+        else cal.rightMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP);
         if (!rtl) addView(copy, cp);
         addView(calendar, cal);
         if (rtl) addView(copy, cp);
@@ -175,6 +177,7 @@ public final class ProfileIdentityCell extends LinearLayout {
         number.setTextColor(p); caption.setTextColor(s); calendar.setColorFilter(s);
         copy.setBackground(Theme.createSelectorDrawable(r, 2));
         calendar.setBackground(Theme.createSelectorDrawable(r, 1));
+        calendar.setPadding(0, 0, 0, 0);
     }
 
     @Override protected void dispatchDraw(Canvas canvas) {
