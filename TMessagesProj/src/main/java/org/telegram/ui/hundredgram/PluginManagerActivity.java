@@ -112,10 +112,9 @@ public final class PluginManagerActivity extends Activity {
         switchAccent = Theme.getColor(Theme.key_switchTrackChecked);
         danger = night ? 0xFFFF8580 : 0xFFB2222B;
         ripple = night ? 0x2EFFFFFF : 0x18000000;
-        // File/server themes and user-created accents supply their own palette. Built-in themes
-        // keep the reference's neutral canvas; their switch still uses Telegram's current accent.
-        if (activeTheme != null && (activeTheme.pathToFile != null || activeTheme.info != null ||
-                activeTheme.currentAccentId > Theme.DEFALT_THEME_ACCENT_ID)) {
+        // File/server themes, alternate built-in accents and customized wallpaper retain native colors.
+        // Factory light and stock Night/Dark Blue keep their own existing surfaces.
+        if (HundredGramGraphitePalette.useNativePluginColors(activeTheme)) {
             bg = Theme.getColor(Theme.key_windowBackgroundGray);
             panel = Theme.getColor(Theme.key_windowBackgroundWhite);
             ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);

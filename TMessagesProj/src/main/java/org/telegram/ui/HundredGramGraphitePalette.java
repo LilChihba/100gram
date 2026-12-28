@@ -35,6 +35,19 @@ public final class HundredGramGraphitePalette {
         return Theme.getColor(key, override);
     }
 
+    /** The standalone manager retains its factory light surfaces and the stock dark treatment.
+     * Alternate built-in accents may have small IDs (e.g. Dark Blue #4), so use the actual
+     * stock-accent identity and wallpaper/remote metadata, not an arbitrary numeric cutoff. */
+    public static boolean useNativePluginColors(Theme.ThemeInfo active) {
+        if (active == null) return false;
+        if (active.pathToFile != null || active.info != null || active.overrideWallpaper != null) return true;
+        Theme.ThemeAccent accent = active.getAccent(false);
+        if (accent == null || !Theme.isHome(accent) || accent.info != null
+                || accent.pathToFile != null || accent.overrideWallpaper != null) return true;
+        return active != Theme.getTheme("Blue") && active != Theme.getTheme("Day")
+                && active != Theme.getTheme("Dark Blue") && active != Theme.getTheme("Night");
+    }
+
     /** Profile uses a slightly darker two-tone surface. A peer gradient, custom
      * provider or any non-stock theme must keep the original native palette. */
     static int profileColor(boolean ordinaryUser, boolean coloredPeer,
