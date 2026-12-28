@@ -11,4 +11,11 @@
     <string name="hg_profile_registration_self_estimate">Вы создали свой аккаунт примерно %1$s.</string>
     <string name="hg_profile_registration_peer_estimate">Аккаунт создан примерно %1$s.</string>
     <string name="hg_profile_registration_estimate_note">Оценка по открытым диапазонам Telegram ID; возможна ошибка в несколько месяцев.</string>
+    <string name="hg_profile_registration_manual">Попробовать внешнюю оценку</string>
+    <string name="hg_profile_registration_manual_title">Внешняя оценка даты регистрации</string>
+    <string name="hg_profile_registration_manual_disclosure">Числовой ID выбранного профиля будет передан стороннему боту (@ayugrambot). Запрос связан с вашим аккаунтом Telegram. Оценка может быть ошибочной или недоступной. Продолжить?</string>
+    <string name="hg_profile_registration_manual_confirm">Передать ID боту</string>
+    <string name="hg_profile_registration_manual_loading">Запрашиваем внешнюю оценку…</string>
+    <string name="hg_profile_registration_manual_unavailable">Внешняя оценка недоступна. Дата остаётся неизвестной.</string>
+    <string name="hg_profile_registration_manual_source">Примерная оценка от @ayugrambot; не подтверждена Telegram.</string>
 </resources>

@@ -23,7 +23,11 @@ assert 'RequestFlagWithoutLogin | ConnectionsManager.RequestFlagTryDifferentDc |
 assert 'errorText != null || (errorCode != 0 && object instanceof TLRPC.TL_auth_sendCode)' in cm
 transport=cm.split('private void sendRequestInternal(',1)[1].split('private final ConcurrentHashMap<Integer, RequestCallbacks>',1)[0]
 assert 'sensitiveLogin = object instanceof TLRPC.TL_auth_sendCode' in transport
-assert transport.count('BuildVars.LOGS_ENABLED && !sensitiveLogin') == 3
+assert 'sensitiveRegistration = object instanceof TLRPC.TL_messages_getInlineBotResults' in transport
+assert '.query.startsWith("regdate ")' in transport
+assert 'sensitiveRequest = sensitiveLogin || sensitiveRegistration' in transport
+assert transport.count('BuildVars.LOGS_ENABLED && !sensitiveRequest') == 3
+assert 'BuildVars.LOGS_ENABLED && !sensitiveLogin' not in transport
 msg=phone.split('private void showSendCodeDiagnostic(Integer code, LoginCodeDiagnostic.Kind kind)',1)[1].split('private boolean numberFilled;',1)[0]
 assert all(x in msg for x in ('kind.name()', 'Integer.toString(code)', 'LoginCodeDiagnostic.connection(', 'needShowAlert'))
 assert not any(x in msg for x in ('error.text','phoneField','FileLog.','sendRequest(', 'getSmsHash'))
