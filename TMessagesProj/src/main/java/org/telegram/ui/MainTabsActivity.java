@@ -101,9 +101,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     // together, keeping each page, label, gesture and selected indicator in sync.
     private final boolean rtlTabs = LocaleController.isRTL;
 
-    // The chrome follows the visible page. Settings, Profile and the feed retain the native theme.
+    // All home tabs share the same stock graphite chrome. Custom/passed providers keep their palette.
     private final Theme.ResourcesProvider tabSurfaceColors = key -> HundredGramChatPalette.color(
-            viewPager == null || viewPager.getCurrentPosition() == indexToPosition(INDEX_CHATS), getResourceProvider(), key);
+            true, getResourceProvider(), key);
 
     private int indexToPosition(int index) {
         return rtlTabs ? TABS_COUNT - 1 - index : index;
@@ -246,7 +246,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private int getEstBackgroundColor() {
         return ColorUtils.blendARGB(
-                getThemedColor(Theme.key_windowBackgroundGray),
+                HundredGramGraphitePalette.color(getResourceProvider(), Theme.key_windowBackgroundGray),
                 HundredGramChatPalette.color(true, getResourceProvider(), Theme.key_windowBackgroundWhite),
                 viewPager != null ? viewPager.getPositionVisibility(indexToPosition(INDEX_CHATS)) : 1);
     }
@@ -356,7 +356,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         selectTab(viewPager.getCurrentPosition(), false);
 
-        iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        iBlur3SourceColor.setColor(getEstBackgroundColor());
 
         final ViewPositionWatcher viewPositionWatcher = new ViewPositionWatcher(contentView);
 
