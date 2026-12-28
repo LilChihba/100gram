@@ -725,8 +725,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
-        items.add(SettingCell.Factory.of(10001, 0xFF18ABA0, 0xFF17738B, R.drawable.hg_plugin_mark,
-                getString(R.string.HgNavModEntry), getString(R.string.HgNavModHint)));
+        items.add(SettingCell.Factory.of(10001, 0, 0, R.mipmap.hundredgram_launcher,
+                getString(R.string.HgNavModEntry)));
         items.add(UItem.asShadow(null));
 
         accountNumbers.clear();
@@ -1349,6 +1349,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             iconBackground.setColor(iconColorTop, iconColorBottom);
             iconView.setImageResource(icon);
+            // The real launcher drawable supplies its own mask and colors. Fill the existing
+            // 28dp slot, and reset the size for every ordinary recycled settings row.
+            final int iconSize = dp(icon == R.mipmap.hundredgram_launcher ? 28 : 24);
+            ViewGroup.LayoutParams iconParams = iconView.getLayoutParams();
+            if (iconParams.width != iconSize || iconParams.height != iconSize) {
+                iconParams.width = iconParams.height = iconSize;
+                iconView.setLayoutParams(iconParams);
+            }
             titleView.setText(title);
             subtitleView.setVisibility((twoLines = !TextUtils.isEmpty(subtitle)) ? View.VISIBLE : View.GONE);
             subtitleView.setText(subtitle);
