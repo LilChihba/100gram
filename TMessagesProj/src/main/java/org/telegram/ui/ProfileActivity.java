@@ -12381,7 +12381,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     // Transient, per-fragment, explicitly initiated external estimate; never part of profile loading.
     private ProfileIdentityCell registrationOwner;
-    private AlertDialog registrationConfirmation;
     private ManualRegistrationLookup<TLRPC.InputUser> registrationLookup;
     private Runnable registrationTimeout;
 
@@ -12398,47 +12397,28 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 && getParentActivity() != null;
     }
 
-    private boolean manualRegistrationAvailable() {
-        return registrationLookup == null && registrationConfirmation == null && userId > 0
-                && currentAccount == UserConfig.selectedAccount && getUserConfig().isClientActivated()
-                && !isPaused() && !isFinishing() && resolveRegistrationMonth() == null;
+    private boolean externalRegistrationAvailable() {
+        // Used to show the disclosure during row binding, never to initiate any network activity.
+        return userId > 0 && currentAccount == UserConfig.selectedAccount
+                && getUserConfig().isClientActivated() && resolveRegistrationMonth() == null;
     }
 
     private void requestManualRegistration(ProfileIdentityCell cell) {
         final long peer = userId;
         final long owner = getUserConfig().getClientUserId();
         final int account = currentAccount;
-        if (!manualRegistrationAvailable() || !registrationOwnerActive(cell, peer, owner, account)) return;
+        if (registrationOwner != null || registrationLookup != null
+                || !cell.isExternalActionAdvertised() || !externalRegistrationAvailable()
+                || !registrationOwnerActive(cell, peer, owner, account)) return;
+        // The user deliberately tapped the calendar bearing the already visible disclosure.
         cell.dismissRegistrationHint();
         registrationOwner = cell;
-        AlertDialog confirm = new AlertDialog.Builder(getParentActivity(), resourcesProvider)
-                .setTitle(getString(R.string.hg_profile_registration_manual_title))
-                .setMessage(getString(R.string.hg_profile_registration_manual_disclosure))
-                .setPositiveButton(getString(R.string.hg_profile_registration_manual_confirm), (dialog, which) -> {
-                    if (registrationConfirmation != dialog || registrationOwner != cell) return;
-                    registrationConfirmation = null;
-                    if (!registrationOwnerActive(cell, peer, owner, account) || resolveRegistrationMonth() != null) {
-                        registrationOwner = null;
-                        return;
-                    }
-                    startManualRegistration(cell, peer, owner, account);
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .create();
-        registrationConfirmation = confirm;
-        if (showDialog(confirm, ignored -> {
-            if (registrationConfirmation == confirm) {
-                registrationConfirmation = null;
-                registrationOwner = null;
-            }
-        }) == null) {
-            registrationConfirmation = null;
-            registrationOwner = null;
-        }
+        startManualRegistration(cell, peer, owner, account);
     }
 
     private void startManualRegistration(ProfileIdentityCell cell, long peer, long owner, int account) {
         if (registrationOwner != cell || registrationLookup != null) return;
+        cell.setRegistrationLookupRunning(true);
         registrationLookup = new ManualRegistrationLookup<>(
                 new TelegramRegistrationDateTransport(account),
                 () -> registrationOwner == cell && registrationOwnerActive(cell, peer, owner, account),
@@ -12480,9 +12460,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (registrationOwner == null || (cell != null && registrationOwner != cell)) return;
         ProfileIdentityCell previous = registrationOwner;
         registrationOwner = null;
-        AlertDialog dialog = registrationConfirmation;
-        registrationConfirmation = null;
-        if (dialog != null) dialog.dismiss();
         if (registrationTimeout != null) {
             AndroidUtilities.cancelRunOnUIThread(registrationTimeout);
             registrationTimeout = null;
@@ -12491,6 +12468,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         registrationLookup = null;
         if (lookup != null) lookup.cancel();
         previous.dismissRegistrationHint();
+        previous.setRegistrationLookupRunning(false);
         if (showUnavailable && previous.isBoundTo(userId) && !isPaused()) {
             previous.showRegistrationHint(getString(R.string.hg_profile_registration_manual_unavailable),
                     registrationHintHost(), null, null, null);
@@ -14278,7 +14256,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                     }, ProfileActivity.this::registrationMonthHintText,
                             ProfileActivity.this::registrationHintHost,
-                            ProfileActivity.this::manualRegistrationAvailable,
+                            ProfileActivity.this::externalRegistrationAvailable,
                             ProfileActivity.this::requestManualRegistration,
                             cell -> cancelManualRegistration(cell, false));
                     break;
