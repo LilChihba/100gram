@@ -47,7 +47,8 @@ class Lab:
 
     def screen(self):
         # Write no APK data, dumps or logcat outside the disposable emulator.
-        self.shell("uiautomator", "dump", "/data/local/tmp/hg-qa-ui.xml")
+        msg = self.shell("uiautomator", "dump", "/data/local/tmp/hg-qa-ui.xml")
+        check("dumped to:" in msg.lower(), "UIAutomator returned no current hierarchy")
         return ET.fromstring(self.run("exec-out", "cat", "/data/local/tmp/hg-qa-ui.xml"))
 
     def nodes(self, regex, root=None):
@@ -68,8 +69,16 @@ class Lab:
             seen = self.nodes(regex)
             if seen:
                 return max(seen, key=lambda val: val[0][1]) if bottom else seen[0]
+            self.dismiss_permission()
             time.sleep(.35)
         raise RuntimeError("Missing accessible node: " + regex)
+
+    def dismiss_permission(self):
+        for n in self.screen().iter("node"):
+            if n.get("package") in ("com.android.permissioncontroller","com.google.android.permissioncontroller") and n.get("resource-id","").endswith(":id/permission_deny_button"):
+                a,b,c,d = map(int,re.findall(r"\d+",n.get("bounds","")))
+                self.shell("input","tap",str((a+c)//2),str((b+d)//2))
+                return
 
     def tap(self, regex, *, bottom=False):
         b,_ = self.wait(regex, bottom=bottom)
@@ -82,6 +91,11 @@ class Lab:
     def swipe(self):
         _,_,w,h = self.viewport
         self.shell("input", "swipe", str(w//2), str(3*h//4), str(w//2), str(h//3), "350")
+
+    def top(self):
+        _,_,w,h = self.viewport
+        for _ in range(3):
+            self.shell("input", "swipe", str(w//2), str(h//3), str(w//2), str(4*h//5), "200")
 
     def seek(self, regex):
         for i in range(6):
@@ -149,14 +163,133 @@ class Lab:
         self.shell("restorecon","-R",pref)
         self.start()
 
+    def category(self, title, example):
+        self.seek(title)
+        self.wait(r"Preview · plugin required|Предпросмотр · нужен плагин")
+        self.wait(example)
+        tree = self.screen()
+        for n in tree.iter("node"):
+            check(n.get("checkable") != "true" and n.get("class") not in
+                  ("android.widget.Switch","android.widget.SeekBar","android.widget.ToggleButton"),
+                  "An unavailable preview masquerades as an operable control")
+        for _,n in self.nodes(example, tree):
+            check(n.get("clickable") != "true" and n.get("checkable") != "true",
+                  "Placeholder unexpectedly actionable")
+        if title == self.GHOST:
+            self.capture("ghost")
+        self.back()
+        self.wait(r"Categories|Категории")
+
+    GHOST = r"Ghost mode|Режим призрака"
+    ENGINE = r"Enable plugin system|Включить систему плагинов"
+    FILE = r"Choose a file|Выбрать файл"
+    TAB_NAMES = (r"Chats|Чаты",r"Feed|Лента",r"Settings|Настройки",r"Profile|Профиль")
+    def plugin_switch(self, checked):
+        _,row = self.wait(self.ENGINE)
+        check(row.get("class") == "android.widget.Switch" and row.get("checkable") == "true"
+              and row.get("checked") == str(checked).lower(), "Engine switch semantics/state")
+
+    def plugin_flow(self):
+        self.seek(r"Plugins|Плагины")
+        self.plugin_switch(True)
+        self.capture("plugins")
+        self.tap(self.ENGINE)
+        self.plugin_switch(False)
+        check(not self.nodes(self.FILE), "Paused screen still shows import action without disclosure")
+        self.tap(r"About plugins|О плагинах")
+        self.tap(r"Manage plugins|Управление плагинами")
+        self.plugin_switch(False)
+        self.tap(r"From GitHub link|По ссылке GitHub")
+        self.wait(r"Public GitHub file|Публичный файл на GitHub")
+        self.tap(r"Cancel|Отмена")
+        self.tap(self.ENGINE)
+        self.plugin_switch(True)
+        # Import using the real Android system file picker, with a known local fixture.
+        self.run("push", str(ROOT/"examples/welcome.100gram"), "/sdcard/Download/qa-welcome.100gram")
+        self.tap(self.FILE)
+        if not self.nodes(r"qa-welcome(?:\.100gram)?"):
+            self.tap(r"Show roots|Show navigation drawer|Open navigation drawer|Открыть меню|Показать корневые папки")
+            self.tap(r"Downloads|Загрузки")
+        self.tap(r"qa-welcome(?:\.100gram)?")
+        self.wait(r"Review installation|Проверка перед установкой")
+        self.tap(r"Install disabled|Установить выключенным")
+        self.seek(r"Enable|Включить")
+        self.seek(r"Plugin details|О плагине")
+        self.back()
+        self.top()
+        self.tap(self.ENGINE)
+        self.plugin_switch(False)
+        self.back()
+        self.wait(r"Categories|Категории")
+        self.seek(r"Plugins|Плагины")
+        self.plugin_switch(False)
+        self.tap(self.ENGINE)
+        self.plugin_switch(True)
+        self.seek(r"Disable|Выключить")  # Still enabled after global pause; restore it to disabled.
+        self.back()
+        self.wait(r"Categories|Категории")
+        print("PASS master switch accessibility, persisted global pause, URL review dialog, SAF file import, explicit item enable, round trip")
+
+    def hub(self, deep=False):
+        self.wait(r"Categories|Категории")
+        self.wait(r"(?:Version|Версия) \S+")
+        for title, example in (
+            (self.GHOST, r"Mark as read on interaction|Читать при действиях"),
+            (r"Spy|Шпион", r"Save deleted messages|Сохранять удалённые сообщения"),
+            (r"Filters|Фильтры", r"There are no filter controls in this build\.|В этой сборке нет настроек фильтрации\."),
+            (r"Customization|Кастомизация", r"Edit marker|Метка правки")):
+            if deep:
+                self.category(title, example)
+            else:
+                self.wait(title)
+        if deep:
+            self.plugin_flow()
+
+    def nav(self):
+        labels = self.TAB_NAMES
+        rects = []
+        tree = self.screen()
+        for label in labels:
+            shown = self.nodes(label, tree)
+            check(shown, "Missing accessible tab " + label)
+            rect = max(shown, key=lambda val: val[0][1])[0]
+            check(rect[1] > self.viewport[3] * .6 and rect[3] < self.viewport[3], "Tab hidden by system bar or not in bottom pill")
+            rects.append(rect)
+        centers = [(r[0]+r[2])//2 for r in rects]
+        check(centers == sorted(centers) and len(set(centers)) == 4, "Incorrect visible bottom tab order")
+        self.capture("tabs")
+        self.tap(labels[1], bottom=True)
+        self.wait(r"No feed plugin|Нет плагина ленты")
+        self.capture("feed")
+        self.tap(labels[3], bottom=True)
+        self.wait(r"UI Fixture")
+        self.tap(labels[2], bottom=True)
+        self.tap("100gram")
+        self.hub()
+        self.back()
+        self.wait(r"100gram")
+        self.tap(labels[0], bottom=True)
+        print("PASS four accessibility-labelled tabs, expected order/bounds, empty Feed, synthetic profile, Settings and Android Back")
+
     def run_tests(self):
         self.prepare()
         self.wait(r"100gram(?:\s*·.*)?|100gram.*plugins|start messaging")
         self.capture("onboarding")
+        shell = (ROOT / "TMessagesProj/src/main/java/org/telegram/ui/HundredGramSettingsActivity.java").exists()
+        if shell:
+            self.tap("100gram")
+            self.hub(deep=True)
+            self.capture("hub")
+            self.back()
+            self.wait(r"100gram")
         self.seed_local_view()
         self.wait(r"Chats(?:[, ].*)?",bottom=True)
-        self.capture("tabs")
-        print("PASS clean launch and actual root screen seeded from a synthetic offline user (not login)", flush=True)
+        if shell:
+            self.nav()
+        else:
+            self.capture("tabs")
+            print("Baseline smoke only; integrated visual shell not present in tested commit.")
+        print("PASS actual app onboarding and local synthetic shell (not authenticated)", flush=True)
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
