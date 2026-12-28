@@ -63,7 +63,11 @@ public final class ManualLookupProbe {
         check(parse(json("EXACT", "01.04.2017") + " extra") == null);
         check(parse((char)11 + json("EXACT", "01.04.2017")) == null);
         check(parse("{\"flag\":\"EXACT\",\"flag\":\"EXACT\",\"date\":\"01.04.2017\"}") == null);
-        check(parse("{\"flag\":\"EXACT\",\"date\":\"01.04.2017\",\"url\":\"https://invalid.example\"}") == null);
+        check("04.2017".equals(parse("{\"flag\":\"EXACT\",\"date\":\"01.04.2017\",\"url\":\"https://invalid.example\",\"metadata\":{\"ignore\":[true,null,12.5]}}")));
+        check(parse("{\"flag\":\"EXACT\",\"date\":\"01.04.2017\",\"url\": }") == null);
+        check(parse("{\"flag\":\"EXACT\",\"date\":\"01.04.2017\",\"unused\":1,\"unused\":2}") == null);
+        check(parse("{\"flag\":true,\"date\":\"01.04.2017\"}") == null);
+        check(parse("{\"flag\":\"EXACT\",\"date\":\"01.04.2017\",\"nested\":[[[[[1]]]]]}") == null);
         check(parse("failed", null, "{}", "x".repeat(257)) == null);
         check(parse(json("EXACT", "01.04.2017"), json("INTERPOLATED", "01.05.2017")) == null);
         check(ManualRegistrationLookup.parseResults(Collections.nCopies(17, json("EXACT","01.04.2017")), NOW) == null);
