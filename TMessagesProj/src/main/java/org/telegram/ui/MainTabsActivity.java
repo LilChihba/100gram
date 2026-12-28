@@ -94,8 +94,8 @@ import me.vkryl.android.animator.FactorAnimator;
 
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
-    public static final int TABS_COUNT = 4;
-    private static final int INDEX_CHATS = 0, INDEX_FEED = 1, INDEX_SETTINGS = 2, INDEX_PROFILE = 3;
+    public static final int TABS_COUNT = 3;
+    private static final int INDEX_CHATS = 0, INDEX_SETTINGS = 1, INDEX_PROFILE = 2;
 
     // AnimatedLinearLayout and ViewPagerFixed use physical x positions. Mirror both
     // together, keeping each page, label, gesture and selected indicator in sync.
@@ -317,9 +317,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
 
         tabs = new GlassTabView[TABS_COUNT];
-        final int[] labels = {R.string.HgNavChats, R.string.HgNavFeed, R.string.HgNavSettings, R.string.HgNavProfile};
+        final int[] labels = {R.string.HgNavChats, R.string.HgNavSettings, R.string.HgNavProfile};
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.CHATS, labels[INDEX_CHATS]);
-        tabs[INDEX_FEED] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.NEWS, labels[INDEX_FEED]);
         tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.SETTINGS, labels[INDEX_SETTINGS]);
         tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, tabColors, currentAccount, labels[INDEX_PROFILE]);
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
@@ -761,9 +760,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected BaseFragment createBaseFragmentAt(int position) {
-        if (position == indexToPosition(INDEX_FEED)) {
-            return new HundredGramFeedPlaceholder();
-        } else if (position == indexToPosition(INDEX_SETTINGS)) {
+        if (position == indexToPosition(INDEX_SETTINGS)) {
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", true);
             return new SettingsActivity(args);
@@ -788,7 +785,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return null;
     }
 
-    /** [NEWS-PREVIEW] A tab (News) hides the tab bar while its preview stands over the blurred screen. */
+    /** Native preview compatibility hook; no feed tab is routed from this shell. */
     public void setTabsVisibleByTab(boolean visible) {
         animatorTabsVisible.setValue(visible, true);
     }
