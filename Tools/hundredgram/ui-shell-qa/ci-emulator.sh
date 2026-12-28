@@ -3,6 +3,7 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 : "${ANDROID_HOME:?}" "${HG_LAB_APK:?}" "${GITHUB_RUN_ID:?}"
+python3 Tools/hundredgram/ui-shell-qa/verify-localization.py "$HG_LAB_APK"
 export ANDROID_AVD_HOME="$RUNNER_TEMP/hg-avd-home"
 mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/hg-ui"
 name="hg-ui-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
