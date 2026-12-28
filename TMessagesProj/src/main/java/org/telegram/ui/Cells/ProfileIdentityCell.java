@@ -8,8 +8,10 @@ import android.graphics.Canvas;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.WindowManager;
-import android.widget.PopupWindow;
+import android.os.Build;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityManager;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -30,10 +32,11 @@ public final class ProfileIdentityCell extends LinearLayout {
     private int primary, secondary, selector;
     private boolean colorsSet;
     private long boundId;
-    private PopupWindow registrationHint;
+    private ProfileRegistrationHint registrationHint;
     private final Runnable hideRegistrationHint = this::dismissRegistrationHint;
 
-    public ProfileIdentityCell(Context context, Theme.ResourcesProvider colors, Runnable onCopy, Supplier<CharSequence> onCalendar) {
+    public ProfileIdentityCell(Context context, Theme.ResourcesProvider colors, Runnable onCopy, Supplier<CharSequence> onCalendar,
+                               Supplier<FrameLayout> hintHost) {
         super(context);
         this.colors = colors;
         final boolean rtl = LocaleController.isRTL;
@@ -60,7 +63,7 @@ public final class ProfileIdentityCell extends LinearLayout {
         calendar.setScaleType(ImageView.ScaleType.CENTER);
         calendar.setImageResource(R.drawable.msg_calendar);
         calendar.setContentDescription(getString(R.string.hg_profile_registration));
-        calendar.setOnClickListener(v -> showRegistrationHint(onCalendar.get()));
+        calendar.setOnClickListener(v -> showRegistrationHint(onCalendar.get(), hintHost.get()));
         calendar.setFocusable(true);
         LayoutParams cp = new LayoutParams(0, -2, 1f);
         LayoutParams cal = new LayoutParams(dp(48), dp(48));
@@ -89,51 +92,40 @@ public final class ProfileIdentityCell extends LinearLayout {
         copy.setContentDescription(getString(R.string.hg_profile_copy_id) + ": " + value);
     }
 
-    /** A lightweight, tap-only bubble anchored to the calendar; never opens a dialog or activity. */
-    private void showRegistrationHint(CharSequence message) {
+    /** Anchored in the existing profile hierarchy: no separate window/token or hidden accessibility root. */
+    private void showRegistrationHint(CharSequence message, FrameLayout host) {
         dismissRegistrationHint();
-        if (TextUtils.isEmpty(message) || !calendar.isAttachedToWindow()) return;
-        final boolean rtl = LocaleController.isRTL;
-        final TextView label = new TextView(getContext());
-        label.setText(message);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        label.setTextColor(Theme.getColor(Theme.key_undo_infoColor, colors));
-        label.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        label.setTextDirection(rtl ? TEXT_DIRECTION_FIRST_STRONG_RTL : TEXT_DIRECTION_FIRST_STRONG_LTR);
-        label.setPadding(dp(13), dp(10), dp(13), dp(10));
-        label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-
-        final int width = Math.min(dp(300), Math.max(dp(120), getResources().getDisplayMetrics().widthPixels - dp(24)));
-        final PopupWindow hint = new PopupWindow(label, width, LayoutParams.WRAP_CONTENT, false);
-        hint.setBackgroundDrawable(Theme.createRoundRectDrawable(dp(12), Theme.getColor(Theme.key_undo_background, colors)));
-        hint.setElevation(dp(4));
-        hint.setOutsideTouchable(true);
-        hint.setClippingEnabled(true);
-        hint.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
-        label.setOnClickListener(v -> dismissRegistrationHint());
-        hint.setOnDismissListener(() -> {
-            if (registrationHint == hint) {
-                registrationHint = null;
-                calendar.removeCallbacks(hideRegistrationHint);
-            }
-        });
-        registrationHint = hint;
-        try {
-            // The platform positions and clips the non-modal popup around this exact anchor.
-            hint.showAsDropDown(calendar, 0, dp(4), rtl ? Gravity.LEFT : Gravity.RIGHT);
-        } catch (WindowManager.BadTokenException ignored) {
-            dismissRegistrationHint();
-            return;
-        }
+        if (TextUtils.isEmpty(message)) message = getString(R.string.hg_profile_registration_unknown);
+        if (!calendar.isAttachedToWindow()) return;
         calendar.announceForAccessibility(message);
-        calendar.postDelayed(hideRegistrationHint, 6500);
+        if (host == null || !host.isAttachedToWindow()) return;
+        ProfileRegistrationHint hint = new ProfileRegistrationHint(getContext(), colors, calendar,
+                message, this::dismissRegistrationHint);
+        registrationHint = hint;
+        host.addView(hint, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        hint.bringToFront();
+        int duration = 10000;
+        if (Build.VERSION.SDK_INT >= 29) {
+            AccessibilityManager manager = getContext().getSystemService(AccessibilityManager.class);
+            if (manager != null) {
+                duration = manager.getRecommendedTimeoutMillis(duration,
+                        AccessibilityManager.FLAG_CONTENT_TEXT | AccessibilityManager.FLAG_CONTENT_CONTROLS);
+            }
+        }
+        calendar.postDelayed(hideRegistrationHint, duration);
+    }
+
+    private void dismissRegistrationHint(ProfileRegistrationHint target) {
+        if (registrationHint == target) dismissRegistrationHint();
     }
 
     public void dismissRegistrationHint() {
         calendar.removeCallbacks(hideRegistrationHint);
-        PopupWindow hint = registrationHint;
+        ProfileRegistrationHint hint = registrationHint;
         registrationHint = null;
-        if (hint != null) hint.dismiss();
+        if (hint != null && hint.getParent() instanceof ViewGroup) {
+            ((ViewGroup) hint.getParent()).removeView(hint);
+        }
     }
 
     @Override protected void onDetachedFromWindow() {

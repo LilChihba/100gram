@@ -92,9 +92,20 @@ class DateTooltipTest(unittest.TestCase):
         for token in ("sendRequest(", "Browser.", "Http", ".dc_id"):
             self.assertNotIn(token, body)
         cell = (UI / "Cells/ProfileIdentityCell.java").read_text()
-        self.assertIn("calendar.setOnClickListener(v -> showRegistrationHint(onCalendar.get()))", cell)
-        self.assertIn("showAsDropDown(calendar,", cell)
+        self.assertIn("calendar.setOnClickListener(v -> showRegistrationHint(onCalendar.get(), hintHost.get()))", cell)
+        self.assertIn("host.addView(hint", cell)
         self.assertIn("calendar.announceForAccessibility(message)", cell)
+        self.assertIn("holder.getItemViewType() == VIEW_TYPE_IDENTITY) return true", p)
+        self.assertIn("!(child instanceof ProfileIdentityCell)", p)
+        overlay = (UI / "Cells/ProfileRegistrationHint.java").read_text()
+        self.assertIn("bubble.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES)", overlay)
+        self.assertIn("bubble.setText(text)", overlay)
+        self.assertIn("anchor.getLocationInWindow(anchorLocation)", overlay)
+        self.assertIn("positionBubble()", overlay)
+        self.assertIn("requestClose();", overlay)
+        self.assertNotIn("PopupWindow", cell)
+        self.assertNotIn("PopupWindow", overlay)
+        self.assertNotIn("getParentActivity() == null", body)
         self.assertIn("onDetachedFromWindow()", cell)
         self.assertIn("dismissProfileRegistrationHints();", p)
         for bucket in ("values", "values-ru"):
@@ -107,6 +118,41 @@ class DateTooltipTest(unittest.TestCase):
                     marker = "примерно" if bucket == "values-ru" else "approximately"
                     self.assertEqual(marker in strings[key], kind == "estimate")
             self.assertTrue(strings["hg_profile_registration_estimate_note"])
+
+    def test_hint_placement_java(self):
+        placement_probe = """
+package org.telegram.ui.Cells;
+public final class PlacementProbe {
+    static void same(int[] actual, int... wanted) {
+        if (!java.util.Arrays.equals(actual, wanted))
+            throw new AssertionError(java.util.Arrays.toString(actual));
+    }
+    public static void main(String[] args) {
+        // Screen near middle or bottom: above, right-aligned, caret points down.
+        same(ProfileRegistrationHintPosition.place(360, 720, 306, 430, 42, 48, 260, 100,
+                false, 12, 7, 14), 88, 323, 327, 1);
+        // Calendar at top: place below, with the same horizontal anchoring.
+        same(ProfileRegistrationHintPosition.place(360, 720, 306, 35, 42, 48, 260, 100,
+                false, 12, 7, 14), 88, 90, 327, -1);
+        // Right-to-left uses physical left alignment and does not rely on supportsRtl.
+        same(ProfileRegistrationHintPosition.place(360, 720, 12, 40, 42, 48, 260, 100,
+                true, 12, 7, 14), 12, 95, 33, -1);
+        // Large-font bubble: clamp to the viewport even where neither side fits.
+        int[] q = ProfileRegistrationHintPosition.place(320, 220, 280, 100, 40, 48, 296, 196,
+                false, 12, 7, 14);
+        if (q[0] < 12 || q[1] < 12 || q[0] + 296 > 308 || q[1] + 196 > 208 || q[3] != 0)
+            throw new AssertionError("viewport clip/incorrect caret");
+        System.out.println("PASS anchor placement above/below, RTL, clipping and large fonts");
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            probe = out / "PlacementProbe.java"
+            probe.write_text(placement_probe, encoding="utf-8")
+            subprocess.run(["javac", "-encoding", "UTF-8", "-d", str(out),
+                            str(UI / "Cells/ProfileRegistrationHintPosition.java"), str(probe)], check=True)
+            subprocess.run(["java", "-cp", str(out), "org.telegram.ui.Cells.PlacementProbe"], check=True)
 
 if __name__ == "__main__":
     unittest.main()

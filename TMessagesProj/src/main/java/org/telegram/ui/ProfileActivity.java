@@ -4539,7 +4539,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             protected boolean allowSelectChildAtPosition(View child) {
-                return child != sharedMediaLayout;
+                return child != sharedMediaLayout && !(child instanceof ProfileIdentityCell);
             }
 
             @Override
@@ -12264,7 +12264,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private CharSequence registrationMonthHintText() {
-        if (getParentActivity() == null || userId <= 0) return null;
+        if (userId <= 0) return getString(R.string.hg_profile_registration_unknown);
         // Exact month disclosed by Telegram wins over the local statistical fallback.
         TLRPC.PeerSettings settings = getMessagesController().getPeerSettings(userId);
         TLRPC.PeerSettings fallback = userInfo != null && userInfo.id == userId ? userInfo.settings : null;
@@ -14057,7 +14057,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (userId > 0 && AndroidUtilities.addToClipboard(Long.toString(userId))) {
                             BulletinFactory.of(ProfileActivity.this).createCopyBulletin(getString(R.string.hg_profile_id_copied)).show();
                         }
-                    }, ProfileActivity.this::registrationMonthHintText);
+                    }, ProfileActivity.this::registrationMonthHintText,
+                            () -> fragmentView instanceof FrameLayout ? (FrameLayout) fragmentView : null);
                     break;
                 case VIEW_TYPE_MUSIC:
                     view = new ProfileMusicBannerCell(mContext, currentAccount, resourcesProvider);
@@ -15245,6 +15246,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            // The row supplies two independently clickable descendants. Do not disable their host;
+            // allowSelectChildAtPosition already excludes it from RecyclerListView row gestures.
+            if (holder.getItemViewType() == VIEW_TYPE_IDENTITY) return true;
             if (notificationRow != -1) {
                 int position = holder.getAdapterPosition();
                 return position == musicBannerRow || position == notificationRow || position == numberRow || position == privacyRow ||
@@ -15268,7 +15272,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             int type = holder.getItemViewType();
-            return type != VIEW_TYPE_IDENTITY && type != VIEW_TYPE_HEADER && type != VIEW_TYPE_DIVIDER && type != VIEW_TYPE_SHADOW &&
+            return type != VIEW_TYPE_HEADER && type != VIEW_TYPE_DIVIDER && type != VIEW_TYPE_SHADOW &&
                     type != VIEW_TYPE_EMPTY && type != VIEW_TYPE_EMPTY2 && type != VIEW_TYPE_HEADER_EMPTY && type != VIEW_TYPE_BOTTOM_PADDING && type != VIEW_TYPE_SHARED_MEDIA &&
                     type != 9 && type != 10 && type != VIEW_TYPE_BOT_APP && type != VIEW_TYPE_TEXT2; // These are legacy ones, left for compatibility
         }
