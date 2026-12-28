@@ -40,6 +40,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
@@ -94,8 +95,8 @@ import me.vkryl.android.animator.FactorAnimator;
 
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
-    public static final int TABS_COUNT = 3;
-    private static final int INDEX_CHATS = 0, INDEX_SETTINGS = 1, INDEX_PROFILE = 2;
+    public static final int TABS_COUNT = 4;
+    private static final int INDEX_CHATS = 0, INDEX_CONTACTS = 1, INDEX_SETTINGS = 2, INDEX_PROFILE = 3;
 
     // AnimatedLinearLayout and ViewPagerFixed use physical x positions. Mirror both
     // together, keeping each page, label, gesture and selected indicator in sync.
@@ -292,6 +293,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void onResume() {
         super.onResume();
         blur3_updateColors();
+        checkContactsTabBadge();
         checkUnreadCount(true);
 
         showAccountChangeHint();
@@ -317,13 +319,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
 
         tabs = new GlassTabView[TABS_COUNT];
-        final int[] labels = {R.string.HgNavChats, R.string.HgNavSettings, R.string.HgNavProfile};
+        final int[] labels = {R.string.HgNavChats, R.string.HgNavContacts, R.string.HgNavSettings, R.string.HgNavProfile};
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.CHATS, labels[INDEX_CHATS]);
+        tabs[INDEX_CONTACTS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.CONTACTS, labels[INDEX_CONTACTS]);
         tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, tabColors, GlassTabView.TabAnimation.SETTINGS, labels[INDEX_SETTINGS]);
         tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, tabColors, currentAccount, labels[INDEX_PROFILE]);
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
+        tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
         tabs[INDEX_PROFILE].setOnLongClickListener(this::openAccountSelector);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CHATS]);
+        tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
 
         for (int visualPosition = 0; visualPosition < TABS_COUNT; visualPosition++) {
@@ -397,6 +402,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         updateLayout();
+        checkContactsTabBadge();
         checkUnreadCount(false);
         return contentView;
     }
@@ -413,6 +419,42 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else {
             tabs[INDEX_CHATS].setCounter(null, false, animated);
         }
+    }
+
+    // Retain Telegram's real consent-dependent permission indicator. It is not
+    // an unread/fake contact count and must be cleared on permission changes.
+    private void checkContactsTabBadge() {
+        if (tabsView == null || tabs == null || tabs[INDEX_CONTACTS] == null) {
+            return;
+        }
+        final boolean hasPermission = ContactsController.hasContactsPermission();
+        if (hasPermission) {
+            MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
+        }
+        final boolean showPermissionBadge = UserConfig.getInstance(currentAccount).syncContacts && !hasPermission
+                && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true);
+        tabs[INDEX_CONTACTS].setCounter(showPermissionBadge ? "!" : null, true, true);
+    }
+
+    /** Original Contacts shortcut menu (calls remain a real screen, not an extra tab). */
+    public boolean openContactsSelector(View anchor) {
+        if (getContext() == null || getParentActivity() == null) return false;
+        final ItemOptions o = ItemOptions.makeOptions(this, anchor);
+        o.add(R.drawable.msg_contact_add, getString(R.string.NewContact), () ->
+                new NewContactBottomSheet(this, getContext()).show());
+        o.add(R.drawable.msg_calls, getString(R.string.VoipChatRecentCalls), () -> {
+            Bundle args = new Bundle();
+            args.putBoolean("needFinishFragment", false);
+            presentFragment(new CallLogActivity(args));
+        });
+        o.setBlur(true);
+        o.translate(0, -dp(4));
+        o.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        final ShapeDrawable bg = Theme.createRoundRectDrawable(dp(28), getThemedColor(Theme.key_windowBackgroundWhite));
+        bg.getPaint().setShadowLayer(dp(6), 0, dp(1), Theme.multAlpha(0xFF000000, 0.15f));
+        o.setScrimViewBackground(bg);
+        o.show();
+        return true;
     }
 
     private Integer pendingFolderId;
@@ -760,7 +802,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected BaseFragment createBaseFragmentAt(int position) {
-        if (position == indexToPosition(INDEX_SETTINGS)) {
+        if (position == indexToPosition(INDEX_CONTACTS)) {
+            Bundle args = new Bundle();
+            args.putBoolean("needPhonebook", true);
+            args.putBoolean("needFinishFragment", false);
+            args.putBoolean("hasMainTabs", true);
+            return new ContactsActivity(args);
+        } else if (position == indexToPosition(INDEX_SETTINGS)) {
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", true);
             return new SettingsActivity(args);
@@ -951,6 +999,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             clearAllHiddenFragments();
+        } else if (id == NotificationCenter.contactsPermissionBadgeCheck) {
+            checkContactsTabBadge();
         } else if (id == NotificationCenter.mainUserInfoChanged) {
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
                 tabs[INDEX_PROFILE].updateUserAvatar(currentAccount);
@@ -970,6 +1020,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .add(NotificationCenter.notificationsCountUpdated)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.mainUserInfoChanged)
+            .add(NotificationCenter.contactsPermissionBadgeCheck)
             .addGlobal(NotificationCenter.appUpdateAvailable)
             .addGlobal(NotificationCenter.appUpdateLoading)
             .addGlobal(NotificationCenter.needSetDayNightTheme);
