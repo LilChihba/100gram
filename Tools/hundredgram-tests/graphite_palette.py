@@ -15,7 +15,8 @@ public class Theme {
     public interface ResourcesProvider { int getColor(int key); default ResourcesProvider getWindowsProvider(){return this;} }
     public static final int key_windowBackgroundWhite=1,key_glass_targetMainTabs=2,key_glass_targetMainTopPanel=3,
       key_glass_tabSelected=4,key_glass_tabSelectedText=5,key_actionBarTabActiveText=6,key_glass_tabUnselected=7,key_actionBarTabUnactiveText=8,
-      key_windowBackgroundGray=10,key_actionBarDefault=11,key_windowBackgroundWhiteBlackText=12,key_actionBarDefaultTitle=13,key_actionBarDefaultIcon=14,key_profile_title=15,key_windowBackgroundWhiteGrayText=16,key_windowBackgroundWhiteGrayText2=17,key_windowBackgroundWhiteGrayIcon=18,key_actionBarDefaultSubtitle=19,key_divider=20,key_listSelector=21,key_actionBarDefaultSelector=22;
+      key_windowBackgroundGray=10,key_actionBarDefault=11,key_windowBackgroundWhiteBlackText=12,key_actionBarDefaultTitle=13,key_actionBarDefaultIcon=14,key_profile_title=15,key_windowBackgroundWhiteGrayText=16,key_windowBackgroundWhiteGrayText2=17,key_windowBackgroundWhiteGrayIcon=18,key_actionBarDefaultSubtitle=19,key_divider=20,key_listSelector=21,key_actionBarDefaultSelector=22,
+      key_graySection=100,key_dialogTextBlack=101,key_chats_name=102,key_windowBackgroundWhiteGrayText3=103,key_windowBackgroundWhiteGrayText4=104,key_windowBackgroundWhiteGrayText5=105,key_windowBackgroundWhiteGrayText6=106,key_windowBackgroundWhiteGrayText7=107,key_windowBackgroundWhiteGrayText8=108,key_windowBackgroundWhiteHintText=109,key_dialogTextGray=110,key_dialogTextGray2=111,key_dialogTextGray3=112,key_graySectionText=113,key_profile_tabText=114,key_chats_message=115,key_chats_date=116,key_settings_listSelector=117,key_windowBackgroundWhiteBlueText=118,key_windowBackgroundWhiteBlueText2=119,key_windowBackgroundWhiteBlueText3=120,key_windowBackgroundWhiteBlueText4=121,key_windowBackgroundWhiteBlueText5=122,key_windowBackgroundWhiteBlueText6=123,key_windowBackgroundWhiteBlueText7=124,key_windowBackgroundWhiteBlueIcon=125,key_windowBackgroundWhiteBlueHeader=126,key_windowBackgroundWhiteBlueButton=127,key_windowBackgroundWhiteValueText=128,key_windowBackgroundWhiteLinkText=129,key_windowBackgroundWhiteLinkSelection=130,key_chat_messageLinkIn=131,key_chat_linkSelectBackground=132,key_profile_tabSelectedText=133,key_text_RedRegular=134,key_avatar_nameInMessageGreen=135,key_emptyListPlaceholder=136,key_switchTrack=137,key_switchTrackChecked=138,key_switch2TrackChecked=139;
     public static class ThemeAccent {
       public Object info,overrideWallpaper,pathToFile; public boolean home=true;
       public ThemeInfo parentTheme; public int id;
@@ -52,12 +53,20 @@ public class Probe {
     static int p(boolean regular, boolean colored, ResourcesProvider provider, int key){
         return HundredGramGraphitePalette.profileColor(regular,colored,provider,key);
     }
-    static void fallback(int k){expect(g(k)==k);expect(p(true,false,null,k)==k);}
+    static int body(boolean user, ResourcesProvider delegated, int key){
+        return HundredGramGraphitePalette.profileBodyColor(user,delegated,key);
+    }
+    static void fallback(int k){
+        expect(g(k)==k); expect(p(true,false,null,k)==k);
+        expect(!HundredGramGraphitePalette.profileBodyApplies(true)&&body(true,null,k)==k&&body(true,key->777,k)==777);
+    }
     static boolean nativePlugin(){return HundredGramGraphitePalette.useNativePluginColors(active);}
     public static void main(String[] args) {
         expect(c(1)==1); fallback(key_windowBackgroundGray); expect(!nativePlugin());
         for(ThemeInfo info:new ThemeInfo[]{blue,day}) {
             active=info; expect(!nativePlugin()); // existing factory light manager
+            expect(!HundredGramGraphitePalette.profileBodyApplies(true));
+            expect(body(true,key->777,key_windowBackgroundGray)==777);
             int id=info.a.id; info.a.id=4; expect(nativePlugin()); info.a.id=id;
             info.overrideWallpaper=1;expect(nativePlugin());info.overrideWallpaper=null;
         }
@@ -82,6 +91,22 @@ public class Probe {
             expect(p(false,false,null,key_windowBackgroundGray)==key_windowBackgroundGray); // non-user
             expect(p(true,false,k->999,key_windowBackgroundWhite)==999); // custom provider
             expect(p(true,false,null,55)==55);
+            // Self and other user pages share the same body policy; a chat-derived provider
+            // and the presence of a decorative peer hero are not inputs to this body decision.
+            expect(HundredGramGraphitePalette.profileBodyApplies(true));
+            expect(!HundredGramGraphitePalette.profileBodyApplies(false));
+            for(ResourcesProvider delegated:new ResourcesProvider[]{null,key->777}) {
+                expect(body(true,delegated,key_windowBackgroundGray)==0xff101010);
+                expect(body(true,delegated,key_windowBackgroundWhite)==0xff181818);
+                expect(body(true,delegated,key_windowBackgroundWhiteBlackText)==0xfff4f4f4);
+                expect(body(true,delegated,key_windowBackgroundWhiteGrayText2)==0xffcecece);
+                expect(body(true,delegated,key_divider)==0xff383838);
+                expect(body(true,delegated,key_windowBackgroundWhiteBlueText)==key_windowBackgroundWhiteBlueText);
+                expect(body(true,delegated,55)==(delegated==null?55:777)); // unrelated message key
+            }
+            expect(body(false,key->777,key_windowBackgroundWhite)==777); // channels/topics/settings
+            expect(p(true,true,key->777,key_windowBackgroundGray)==777); // native colored hero
+            expect(p(true,false,key->777,key_windowBackgroundWhite)==777); // native chat-derived hero
             ResourcesProvider custom=k->999, local=HundredGramGraphitePalette.settings(null);
             expect(HundredGramGraphitePalette.settings(custom)==custom);
             expect(HundredGramGraphitePalette.color(custom,key_windowBackgroundGray)==999);
@@ -133,7 +158,26 @@ assert "listView.setSectionsBackgroundDrawer" in profile
 assert "drawBackdropCard(canvas, listView, rect, topRadius, bottomRadius, alpha)" in profile
 assert "resourcesProvider != null || !isHundredGramUserProfile() ? resourcesProvider : profileSurfaceColors" in profile
 assert "peerColor != null || getBackdropProgress() > 0f" in profile
-assert "userId != 0 && chatId == 0 && !isTopic && !isBot && !isSettings()" in profile
+scope = profile.split("private boolean isHundredGramUserProfile()", 1)[1].split("private boolean drawsGraphiteProfileBody", 1)[0]
+assert "userId != 0 && chatId == 0 && !isTopic && !isSettings()" in scope
+assert all(x not in scope for x in ("isBot", "myProfile", "hasMainTabs", "contact", "peerColor", "resourcesProvider"))
+body_guard = profile.split("private boolean drawsGraphiteProfileBody()", 1)[1].split("@Override", 1)[0]
+assert "HundredGramGraphitePalette.profileBodyApplies(isHundredGramUserProfile())" in body_guard
+assert "HundredGramGraphitePalette.profileBodyColor(isHundredGramUserProfile(), resourcesProvider, key)" in profile
+assert "if (drawsGraphiteProfileBody()) {\n            RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha, profileBodyChromeColors);\n            return;" in draw
+screen = profile.split("private void drawScreenBackground(Canvas canvas)", 1)[1].split("public boolean hasOverlappingRendering", 1)[0]
+assert "if (drawsGraphiteProfileBody())" in screen
+assert screen.index("profileBodyChromeColors.getColor(Theme.key_windowBackgroundGray)") < screen.index("backdrop.draw(canvas, colored)")
+assert "canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), grayPaint);\n                    return;" in screen
+content = profile.split("private int getContentColor(int key)", 1)[1].split("private void updateContentLight", 1)[0]
+assert "if (drawsGraphiteProfileBody()) {\n            return profileBodyChromeColors.getColor(key);" in content
+capture = profile.split("iBlur3Capture = (c, p) ->", 1)[1].split("setupHeaderGlass();", 1)[0]
+assert "if (graphiteBody)" in capture and "profileBodyChromeColors.getColor(Theme.key_windowBackgroundGray)" in capture
+assert "topView.drawForCapture(canvas)" in capture and "captureHeaderImage(avatarsViewPager" in capture
+hero = profile.split("private class TopView", 1)[1].split("private class OverlaysView", 1)[0]
+assert "canvas.clipRect(0, 0, getMeasuredWidth(), y1)" in hero
+assert "backdrop.draw(canvas, progressToGradient)" in hero
+assert "StarGiftPatterns.drawProfileAnimatedPattern" in hero
 assert "infoStartRow = rowCount;" in profile and "infoEndRow = rowCount - 1;" in profile
 info = profile.split("infoStartRow = rowCount;", 1)[1].split("infoEndRow = rowCount - 1;", 1)[0]
 for row in ("phoneRow", "userInfoRow", "usernameRow", "identityRow", "birthdayRow"):
@@ -143,7 +187,7 @@ draw_bg = recycler.split("public static void drawBackgroundRect(", 1)[1].split("
 assert "Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)" in draw_bg
 assert "canvas.drawRoundRect" in draw_bg and "sectionBackgroundPath.addRoundRect" in draw_bg
 assert contrast(0xf4f4f4,0x181818)>=4.5 and contrast(0xcecece,0x181818)>=4.5
-print("Profile info card: actual rounded draw callback bound to scoped provider, #101010/#181818; native rows and gradient/clipping retained.")
+print("Profile body/info: all user routes, including other peers with explicit chat providers; #101010/#181818 body and native decorative hero, exact draw/card/capture branches retained.")
 
 # Verify the actual standalone manager's color selection invokes the tested accent predicate,
 # applies theme colors on that branch, and keeps the original fixed light and graphite paths.
