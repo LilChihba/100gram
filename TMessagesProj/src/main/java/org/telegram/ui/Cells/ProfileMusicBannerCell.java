@@ -6,6 +6,8 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -23,15 +25,19 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ProfileMusicView;
+import org.telegram.ui.Components.ProfileMusicArtwork;
+import org.telegram.ui.Components.RecyclerListView;
 
 /** Metadata-only presentation. Binding never opens the player or requests an audio document. */
-public final class ProfileMusicBannerCell extends FrameLayout {
+public final class ProfileMusicBannerCell extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
     private final int account;
     private final Theme.ResourcesProvider colors;
     private final LinearLayout card;
@@ -41,13 +47,23 @@ public final class ProfileMusicBannerCell extends FrameLayout {
     private final TextView title, artist, album;
     private int lastSurface, lastAccent, lastPrimary, lastSecondary;
     private boolean colorsSet;
+    private Integer artworkColor;
+    private Bitmap sampledArtwork;
+    private Bitmap sharedArtwork;
+    private TLRPC.Document document;
+    private String documentKey;
+    private int bindGeneration;
+    private boolean observing;
+    private boolean diskReadPending;
 
     public ProfileMusicBannerCell(Context context, int account, Theme.ResourcesProvider colors) {
         super(context);
         this.account = account;
         this.colors = colors;
         final boolean rtl = LocaleController.isRTL;
-        setPadding(dp(12), dp(3), dp(12), dp(8));
+        // Not a row of the surrounding profile-info section: our card has its own radius and gap.
+        setTag(RecyclerListView.TAG_NOT_SECTION);
+        setPadding(dp(12), dp(6), dp(12), dp(12));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
 
         card = new LinearLayout(context);
@@ -67,6 +83,14 @@ public final class ProfileMusicBannerCell extends FrameLayout {
         artwork = new BackupImageView(context);
         artwork.setRoundRadius(dp(10));
         artwork.getImageReceiver().setCurrentAccount(account);
+        artwork.getImageReceiver().setDelegate((receiver, set, thumb, memCache) -> {
+            Bitmap bitmap = set ? receiver.getBitmap() : null;
+            if (sampledArtwork == bitmap) return;
+            sampledArtwork = bitmap;
+            artworkColor = colorFromArtwork(bitmap);
+            colorsSet = false;
+            invalidate();
+        });
         tile.addView(artwork, new FrameLayout.LayoutParams(-1, -1));
 
         final LinearLayout labels = new LinearLayout(context);
@@ -105,13 +129,66 @@ public final class ProfileMusicBannerCell extends FrameLayout {
         if (colorsSet && lastSurface == surface && lastAccent == accent && lastPrimary == primary && lastSecondary == secondary) return;
         colorsSet = true;
         lastSurface = surface; lastAccent = accent; lastPrimary = primary; lastSecondary = secondary;
-        int cardColor = ColorUtils.blendARGB(surface, accent, .10f);
-        card.setBackground(Theme.createRoundRectDrawable(dp(18), cardColor));
-        tile.setBackground(Theme.createRoundRectDrawable(dp(10), ColorUtils.blendARGB(cardColor, accent, .19f)));
-        note.setColorFilter(accent);
-        title.setTextColor(primary);
-        artist.setTextColor(ColorUtils.blendARGB(primary, secondary, .35f));
-        album.setTextColor(ColorUtils.blendARGB(primary, secondary, .58f));
+        surface = ColorUtils.setAlphaComponent(surface, 255);
+        accent = ColorUtils.setAlphaComponent(accent, 255);
+        final int art = artworkColor != null ? artworkColor : accent;
+        final boolean hasArt = artworkColor != null;
+        int bgStart = ColorUtils.blendARGB(surface, art, hasArt ? .36f : .10f);
+        int bgEnd = ColorUtils.blendARGB(surface, art, hasArt ? .15f : .07f);
+        // Custom themes can have a mid-luminance surface. Preserve contrast if an artwork
+        // crosses the light/dark threshold, rather than picking unreadable black/white.
+        for (int i = 0; i < 10 && Math.max(minContrast(Color.BLACK, bgStart, bgEnd),
+                minContrast(Color.WHITE, bgStart, bgEnd)) < 4.5; i++) {
+            int target = ColorUtils.calculateLuminance(surface) < .18 ? Color.BLACK : Color.WHITE;
+            bgStart = ColorUtils.blendARGB(bgStart, target, .10f);
+            bgEnd = ColorUtils.blendARGB(bgEnd, target, .10f);
+        }
+        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{bgStart, bgEnd});
+        gradient.setCornerRadius(dp(18));
+        card.setBackground(gradient);
+        tile.setBackground(Theme.createRoundRectDrawable(dp(10), ColorUtils.blendARGB(bgStart, art, .19f)));
+        int main = readableColor(primary, bgStart, bgEnd);
+        note.setColorFilter(readableColor(accent, bgStart, bgEnd));
+        title.setTextColor(main);
+        artist.setTextColor(readableColor(ColorUtils.blendARGB(main, secondary, .35f), bgStart, bgEnd));
+        album.setTextColor(readableColor(ColorUtils.blendARGB(main, secondary, .58f), bgStart, bgEnd));
+    }
+
+    private static double minContrast(int text, int a, int b) {
+        text = ColorUtils.setAlphaComponent(text, 255);
+        double contrast = Math.min(ColorUtils.calculateContrast(text, a), ColorUtils.calculateContrast(text, b));
+        for (int i = 1; i < 4; i++) contrast = Math.min(contrast,
+                ColorUtils.calculateContrast(text, ColorUtils.blendARGB(a, b, i / 4f)));
+        return contrast;
+    }
+
+    private static int readableColor(int preferred, int a, int b) {
+        preferred = ColorUtils.setAlphaComponent(preferred, 255);
+        if (minContrast(preferred, a, b) >= 4.5) return preferred;
+        return minContrast(Color.BLACK, a, b) > minContrast(Color.WHITE, a, b) ? Color.BLACK : Color.WHITE;
+    }
+
+    /** Sample the actual decoded thumbnail, not its URL/track identity. Ignore transparent pixels. */
+    private static Integer colorFromArtwork(Bitmap image) {
+        Bitmap small = ProfileMusicArtwork.snapshot(image);
+        if (small == null) return null;
+        long red = 0, green = 0, blue = 0, weight = 0;
+        try {
+            for (int iy = 0; iy < 8; iy++) for (int ix = 0; ix < 8; ix++) {
+                int px = small.getPixel(ix * (small.getWidth() - 1) / 7, iy * (small.getHeight() - 1) / 7);
+                int max = Math.max(Color.red(px), Math.max(Color.green(px), Color.blue(px)));
+                int min = Math.min(Color.red(px), Math.min(Color.green(px), Color.blue(px)));
+                int w = Color.alpha(px) < 128 ? 0 : 32 + max - min;
+                weight += w;
+                red += (long) Color.red(px) * w;
+                green += (long) Color.green(px) * w;
+                blue += (long) Color.blue(px) * w;
+            }
+        } finally {
+            small.recycle();
+        }
+        return weight == 0 ? null : Color.rgb((int) (red / weight), (int) (green / weight), (int) (blue / weight));
     }
 
     @Override
@@ -120,24 +197,48 @@ public final class ProfileMusicBannerCell extends FrameLayout {
         super.dispatchDraw(canvas);
     }
 
-    public void bind(TLRPC.Document document) {
-        if (document == null) {
+    public void bind(TLRPC.Document newDocument) {
+        String newKey = ProfileMusicArtwork.key(account, newDocument);
+        boolean changed = newKey == null ? newDocument != document : !newKey.equals(documentKey);
+        document = newDocument;
+        documentKey = newKey;
+        if (changed || document == null) {
+            bindGeneration++;
+            diskReadPending = false;
+            sharedArtwork = null;
             artwork.setImageBitmap((Bitmap) null);
+            sampledArtwork = null;
+            artworkColor = null;
+            colorsSet = false;
+        }
+        if (document == null) {
             title.setText(null); artist.setText(null); album.setText(null);
             setContentDescription(null);
             setVisibility(View.GONE);
             return;
         }
         setVisibility(View.VISIBLE);
-        // Telegram exposes title and performer, not an album tag. Only use additional
-        // tags/embedded art already parsed by the native player for this exact account/document.
-        AudioInfo info = null;
-        final MediaController media = MediaController.getInstance();
-        final MessageObject playing = media.getPlayingMessageObject();
-        if (document.id != 0 && playing != null && playing.currentAccount == account &&
-                playing.getDocument() != null && playing.getDocument().id == document.id) {
-            info = media.getAudioInfo();
+        if (changed) {
+            // A thumbnail supplied with this document is the native fallback (not the audio).
+            TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(50));
+            if (thumb != null && !(thumb instanceof TLRPC.TL_photoSizeEmpty)) {
+                artwork.setImage(ImageLocation.getForDocument(thumb, document), "50_50", (android.graphics.drawable.Drawable) null, document);
+            }
         }
+        refreshArtwork();
+    }
+
+    private AudioInfo matchingAudioInfo() {
+        MediaController media = MediaController.getInstance();
+        MessageObject playing = media.getPlayingMessageObject();
+        return document != null && document.id != 0 && playing != null && playing.currentAccount == account &&
+                playing.getDocument() != null && playing.getDocument().id == document.id && documentKey != null &&
+                documentKey.equals(ProfileMusicArtwork.key(account, playing.getDocument())) ? media.getAudioInfo() : null;
+    }
+
+    private void refreshArtwork() {
+        if (document == null) return;
+        AudioInfo info = matchingAudioInfo();
         CharSequence track = ProfileMusicView.getTitle(document);
         CharSequence performer = ProfileMusicView.getAuthor(document);
         if (TextUtils.isEmpty(track) && info != null) track = info.getTitle();
@@ -153,14 +254,74 @@ public final class ProfileMusicBannerCell extends FrameLayout {
         setContentDescription(getString(R.string.AccDescrProfileMusic) + ": " + track + ", " + performer +
                 (TextUtils.isEmpty(albumTag) ? "" : ", " + albumTag));
 
+        // Prefer the actual image rendered in the native player, then its already-available local metadata.
+        Bitmap captured = ProfileMusicArtwork.getCaptured(account, document);
+        if (captured != null) {
+            showSharedArtwork(captured);
+            return;
+        }
         Bitmap cover = info == null ? null : info.getSmallCover();
+        if (cover == null && info != null) cover = info.getCover();
         if (cover != null && !cover.isRecycled()) {
-            artwork.setImageBitmap(cover);
-        } else {
-            // Request only the image thumbnail from the visible document, never its audio bytes.
-            TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(50));
-            if (thumb == null || thumb instanceof TLRPC.TL_photoSizeEmpty) artwork.setImageBitmap((Bitmap) null);
-            else artwork.setImage(ImageLocation.getForDocument(thumb, document), "50_50", (android.graphics.drawable.Drawable) null, document);
+            if (sharedArtwork == null) showSharedArtwork(ProfileMusicArtwork.snapshot(cover));
+            return;
+        }
+        if (sharedArtwork != null) return;
+        Bitmap cached = ProfileMusicArtwork.getNativeMemory(document);
+        if (cached != null) {
+            showSharedArtwork(cached);
+            return;
+        }
+        if (diskReadPending || !observing) return;
+        final int generation = bindGeneration;
+        final TLRPC.Document current = document;
+        diskReadPending = true;
+        Utilities.globalQueue.postRunnable(() -> {
+            Bitmap bitmap = ProfileMusicArtwork.getNativeDisk(current);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (generation != bindGeneration || !observing) return;
+                diskReadPending = false;
+                if (bitmap != null && sharedArtwork == null) showSharedArtwork(bitmap);
+            });
+        });
+    }
+
+    private void showSharedArtwork(Bitmap bitmap) {
+        if (bitmap == null || bitmap.isRecycled() || sharedArtwork == bitmap) return;
+        sharedArtwork = bitmap;
+        artwork.setImageBitmap(bitmap);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        observing = true;
+        NotificationCenter n = NotificationCenter.getInstance(account);
+        n.addObserver(this, NotificationCenter.profileMusicArtworkUpdated);
+        n.addObserver(this, NotificationCenter.messagePlayingDidStart);
+        n.addObserver(this, NotificationCenter.fileLoaded);
+        refreshArtwork();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        observing = false;
+        NotificationCenter n = NotificationCenter.getInstance(account);
+        n.removeObserver(this, NotificationCenter.profileMusicArtworkUpdated);
+        n.removeObserver(this, NotificationCenter.messagePlayingDidStart);
+        n.removeObserver(this, NotificationCenter.fileLoaded);
+        bindGeneration++;
+        diskReadPending = false;
+        super.onDetachedFromWindow();
+    }
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (this.account != account || document == null) return;
+        if (id == NotificationCenter.profileMusicArtworkUpdated) {
+            if (documentKey != null && args.length > 0 && documentKey.equals(args[0])) refreshArtwork();
+        } else if (id == NotificationCenter.messagePlayingDidStart) {
+            if (matchingAudioInfo() != null) refreshArtwork();
+        } else if (id == NotificationCenter.fileLoaded && args.length > 0 &&
+                FileLoader.getAttachFileName(document).equals(args[0])) {
+            refreshArtwork();
         }
     }
 }

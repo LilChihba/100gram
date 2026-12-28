@@ -287,6 +287,7 @@ public class NotificationCenter {
     public static final int musicListLoaded = totalEvents++;
     public static final int musicIdsLoaded = totalEvents++;
     public static final int profileMusicUpdated = totalEvents++;
+    public static final int profileMusicArtworkUpdated = totalEvents++;
     public static final int updatedChatRanks = totalEvents++;
     public static final int joinedGroup = totalEvents++;
     public static final int loadedAiComposeTones = totalEvents++;
