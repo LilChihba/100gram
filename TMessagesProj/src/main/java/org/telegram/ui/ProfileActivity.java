@@ -1649,6 +1649,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (colored > 0f) {
             color = ColorUtils.blendARGB(color, backdrop.getTopColor(), colored);
         }
+        // The portrait/peer hero keeps its decoration. Its collapsing glass header fades
+        // into the same flat graphite as the body and all other home-tab headers.
+        if (drawsGraphiteProfileBody()) {
+            color = ColorUtils.blendARGB(color, profileBodyChromeColors.getColor(Theme.key_windowBackgroundGray), getHeaderSimpleFactor());
+        }
         if (headerFadeColor.getColor() == color) {
             return;
         }
@@ -6649,7 +6654,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     /** 0 over the profile's own header (colored, the photo), 1 where the header is the glass of the simple screens. */
     /** The header's buttons stay of the cards' colour over the profile's colours, the simple glass is over the grey only. */
     private float getHeaderButtonsSimpleFactor() {
-        return getHeaderSimpleFactor() * (1f - getBackdropProgress());
+        return getHeaderSimpleFactor() * (drawsGraphiteProfileBody() ? 1f : (1f - getBackdropProgress()));
     }
 
     private float getHeaderSimpleFactor() {
@@ -6678,7 +6683,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (buttonsGlass != null) {
             buttonsGlass.setSimpleProgress(getHeaderButtonsSimpleFactor());
-            buttonsGlass.setColoredProgress(getBackdropProgress());
+            buttonsGlass.setColoredProgress(getBackdropProgress()
+                    * (drawsGraphiteProfileBody() ? (1f - getHeaderSimpleFactor()) : 1f));
         }
         final int iconsColor = ColorUtils.blendARGB(profileIconsColor, getContentColor(Theme.key_windowBackgroundWhiteBlackText), getHeaderSimpleFactor());
         if (headerIconsColor != iconsColor) {
@@ -8711,7 +8717,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             // the buttons over the colours are of the cards' colour: the same bitmap
             buttonsGlass.setColoredSource(backdrop.getSectionsSource());
         }
-        buttonsGlass.setColoredProgress(getBackdropProgress());
+        buttonsGlass.setColoredProgress(getBackdropProgress()
+                    * (drawsGraphiteProfileBody() ? (1f - getHeaderSimpleFactor()) : 1f));
         // the media's tabs too, and the pills of the buttons over the media
         if (newDesign) {
             sharedMediaLayout.setTabsGlass(buttonsGlass.tabsFactory, tabsGlassColors);

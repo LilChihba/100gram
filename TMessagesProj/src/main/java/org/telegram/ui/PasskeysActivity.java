@@ -70,6 +70,10 @@ public class PasskeysActivity extends BaseFragment {
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);

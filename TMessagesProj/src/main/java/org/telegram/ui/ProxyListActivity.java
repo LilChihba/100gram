@@ -383,6 +383,10 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -405,7 +409,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         ((DefaultItemAnimator) listView.getItemAnimator()).setTranslationInterpolator(CubicBezierInterpolator.DEFAULT);

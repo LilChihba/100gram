@@ -78,6 +78,10 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -96,7 +100,7 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
         LinearLayout mainContainer = new SectionsScrollView.SectionsLinearLayout(getContext());
-        scrollView = new SectionsScrollView(getContext(), mainContainer, resourceProvider);
+        scrollView = new SectionsScrollView(getContext(), mainContainer, getResourceProvider());
         scrollView.setDrawBackground(true);
         scrollView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         mainContainer.setOrientation(LinearLayout.VERTICAL);
@@ -113,7 +117,7 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
 
         checkBoxContainer = new LinearLayout(getContext());
         checkBoxContainer.setOrientation(LinearLayout.VERTICAL);
-        ThemeBind.backgroundColor(checkBoxContainer, Theme.key_windowBackgroundWhite);
+        ThemeBind.backgroundColor(checkBoxContainer, Theme.key_windowBackgroundWhite, getResourceProvider());
         mainContainer.addView(checkBoxContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         HeaderCell headerCell = new HeaderCell(getContext());
@@ -192,7 +196,7 @@ public class AutoDeleteMessagesActivity extends BaseFragment implements Notifica
 
     private void updateItems() {
         for (int i = 0; i < arrayList.size(); i++) {
-            ThemeBind.selectorBackground(arrayList.get(i), Theme.createSelectorWithBackgroundDrawable(Theme.getColor(Theme.key_windowBackgroundWhite), Theme.getColor(Theme.key_listSelector)), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
+            ThemeBind.selectorBackground(arrayList.get(i), Theme.createSelectorWithBackgroundDrawable(getThemedColor(Theme.key_windowBackgroundWhite), getThemedColor(Theme.key_listSelector)), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector), getResourceProvider());
             arrayList.get(i).setOnClickListener(v -> {
                 if (v == customTimeButton) {
                     AlertsCreator.createAutoDeleteDatePickerDialog(getContext(), 1, null, new AlertsCreator.ScheduleDatePickerDelegate() {

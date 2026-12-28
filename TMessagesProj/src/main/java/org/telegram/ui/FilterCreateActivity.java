@@ -405,6 +405,10 @@ public class FilterCreateActivity extends BaseFragment {
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -536,7 +540,7 @@ public class FilterCreateActivity extends BaseFragment {
         };
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context) {
+        listView = new RecyclerListView(context, getResourceProvider()) {
             @Override
             public Integer getSelectorColor(int position) {
                 ItemInner item = position < 0 || position >= items.size() ? null : items.get(position);
@@ -2620,7 +2624,7 @@ public class FilterCreateActivity extends BaseFragment {
                         ThemeBind.backgroundColor(view, Theme.key_dialogBackground);
                     } else if (viewType == VIEW_TYPE_SHADOW_TEXT || viewType == VIEW_TYPE_SHADOW) {
                         view = new TextInfoPrivacyCell(getContext());
-                        ThemeBind.backgroundColor(view, Theme.key_windowBackgroundGray);
+                        ThemeBind.backgroundColor(view, Theme.key_windowBackgroundGray, getResourceProvider());
                     } else {
                         view = new HeaderView(getContext());
 //                        TextView textView = new TextView(getContext());

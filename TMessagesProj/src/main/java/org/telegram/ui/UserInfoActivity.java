@@ -220,10 +220,14 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
-        firstNameEdit = new EditTextCell(context, getString(R.string.EditProfileFirstName), false, false, -1, resourceProvider) {
+        firstNameEdit = new EditTextCell(context, getString(R.string.EditProfileFirstName), false, false, -1, getResourceProvider()) {
             @Override
             protected void onTextChanged(CharSequence newText) {
                 super.onTextChanged(newText);
@@ -232,7 +236,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         };
         firstNameEdit.setDivider(true);
         firstNameEdit.hideKeyboardOnEnter();
-        lastNameEdit = new EditTextCell(context, getString(R.string.EditProfileLastName), false, false, -1, resourceProvider) {
+        lastNameEdit = new EditTextCell(context, getString(R.string.EditProfileLastName), false, false, -1, getResourceProvider()) {
             @Override
             protected void onTextChanged(CharSequence newText) {
                 super.onTextChanged(newText);
@@ -240,7 +244,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
             }
         };
         lastNameEdit.hideKeyboardOnEnter();
-        bioEdit = new EditTextCell(context, getString(R.string.EditProfileBioHint2), true, false, getMessagesController().getAboutLimit(), resourceProvider) {
+        bioEdit = new EditTextCell(context, getString(R.string.EditProfileBioHint2), true, false, getMessagesController().getAboutLimit(), getResourceProvider()) {
             @Override
             protected void onTextChanged(CharSequence newText) {
                 super.onTextChanged(newText);

@@ -134,6 +134,10 @@ public class SaveToGallerySettingsActivity extends BaseFragment {
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -166,7 +170,7 @@ public class SaveToGallerySettingsActivity extends BaseFragment {
             }
         }
 
-        recyclerListView = new RecyclerListView(context);
+        recyclerListView = new RecyclerListView(context, getResourceProvider());
         recyclerListView.setSections();
         recyclerListView.setSectionsDrawBackground(true);
 

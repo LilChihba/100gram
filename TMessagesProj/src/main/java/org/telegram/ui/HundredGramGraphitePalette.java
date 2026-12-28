@@ -9,8 +9,9 @@ public final class HundredGramGraphitePalette {
 
     public static final int SURFACE = HundredGramChatPalette.SURFACE;
     public static final int CARD = HundredGramChatPalette.PILL;
-    static final int PROFILE_SURFACE = 0xFF101010;
-    static final int PROFILE_CARD = 0xFF181818;
+    // Profiles, including their peer-independent info cards, use the same two-tone palette.
+    static final int PROFILE_SURFACE = SURFACE;
+    static final int PROFILE_CARD = CARD;
     public static final int INK = 0xFFF4F4F4;
     public static final int SOFT = 0xFFCECECE;
     public static final int LINE = 0xFF383838;
@@ -30,7 +31,7 @@ public final class HundredGramGraphitePalette {
             if (key == Theme.key_windowBackgroundWhiteGrayText || key == Theme.key_windowBackgroundWhiteGrayText2
                     || key == Theme.key_windowBackgroundWhiteGrayIcon || key == Theme.key_actionBarDefaultSubtitle) return SOFT;
             if (key == Theme.key_divider) return LINE;
-            if (key == Theme.key_listSelector || key == Theme.key_actionBarDefaultSelector) return PRESS;
+            if (key == Theme.key_listSelector || key == Theme.key_settings_listSelector || key == Theme.key_actionBarDefaultSelector) return PRESS;
         }
         return Theme.getColor(key, override);
     }
@@ -56,7 +57,7 @@ public final class HundredGramGraphitePalette {
 
     static int profileBodyColor(boolean userProfile, Theme.ResourcesProvider delegated, int key) {
         if (!profileBodyApplies(userProfile)) return Theme.getColor(key, delegated);
-        if (key == Theme.key_windowBackgroundGray) return PROFILE_SURFACE;
+        if (key == Theme.key_windowBackgroundGray || key == Theme.key_actionBarDefault) return PROFILE_SURFACE;
         if (key == Theme.key_windowBackgroundWhite || key == Theme.key_graySection) return PROFILE_CARD;
         if (key == Theme.key_windowBackgroundWhiteBlackText || key == Theme.key_dialogTextBlack
                 || key == Theme.key_actionBarDefaultIcon || key == Theme.key_chats_name) return INK;
@@ -87,7 +88,7 @@ public final class HundredGramGraphitePalette {
         return Theme.getColor(key, delegated);
     }
 
-    /** Profile uses a slightly darker two-tone surface. A peer gradient, custom
+    /** The profile uses the common two-tone surface. A peer gradient, custom
      * provider or any non-stock theme must keep the original native palette. */
     static int profileColor(boolean ordinaryUser, boolean coloredPeer,
                             Theme.ResourcesProvider override, int key) {
