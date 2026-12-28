@@ -247,6 +247,11 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     }
 
     @Override
+    public Theme.ResourcesProvider getResourceProvider() {
+        return hasMainTabs ? HundredGramGraphitePalette.settings(super.getResourceProvider()) : super.getResourceProvider();
+    }
+
+    @Override
     public View createView(Context context) {
         searching = false;
         searchWas = false;
@@ -343,8 +348,10 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
             sortItem.setContentDescription(getString(R.string.AccDescrContactSorting));
         }
 
-        listView = new RecyclerListView(context);
-        searchListViewAdapter = new SearchAdapter(listView, context, ignoreUsers, selectedContacts, allowUsernameSearch, false, false, allowBots, allowSelf, true, 0, resourceProvider) {
+        // Only the home contacts page shares the graphite header and native rounded sections.
+        listView = hasMainTabs ? new RecyclerListView(context, getResourceProvider()) : new RecyclerListView(context);
+        searchListViewAdapter = new SearchAdapter(listView, context, ignoreUsers, selectedContacts, allowUsernameSearch,
+                false, false, allowBots, allowSelf, true, 0, hasMainTabs ? getResourceProvider() : resourceProvider) {
             @Override
             protected void onSearchProgressChanged() {
                 if (!searchInProgress() && getItemCount() == 0) {
