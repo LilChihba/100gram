@@ -67,4 +67,28 @@ calls = (ui / "CallLogActivity.java").read_text()
 assert "presentFragment(new ContactsActivity(null))" in dialogs and "presentFragment(new CallLogActivity())" in dialogs
 assert "GroupCallShowInMainTabs" not in calls and "HideCallTab" not in calls
 assert re.search(r"if \(!UserConfig.getInstance\(currentAccount\).isClientActivated\(\)\) \{\s*actionBarLayout.addFragmentToStack\(getClientNotActivatedFragment\(\),[^;]+;\s*\} else \{\s*MainTabsActivity", launch)
-print("100gram navigation contract passed: 4 live pager routes, 2 locales, restored selection and Back, auth branch, genuine profile, preserved Calls/Contacts, insets and accessibility.")
+# Root/header/search chrome must use local providers, never a global Theme override.
+assert "canvas.drawColor(HundredGramGraphitePalette.SURFACE)" in shell
+settings = (ui / "SettingsActivity.java").read_text()
+assert "contentView.setBackgroundColor(HundredGramGraphitePalette.SURFACE)" in settings
+assert "actionBarFadeView.setBackgroundColor(HundredGramGraphitePalette.SURFACE)" in settings
+assert "actionBarFadeView.setBackground(nativeActionBarFadeBackground)" in settings
+contacts = (ui / "ContactsActivity.java").read_text()
+assert "ThemeBind.backgroundColor(contentView, Theme.key_windowBackgroundGray, getResourceProvider())" in contacts
+assert "simpleActionBar.setBackgroundColor(HundredGramGraphitePalette.SURFACE)" in contacts
+assert "simpleActionBar.setBackground(nativeHomeHeaderBackground)" in contacts
+assert "return isHundredGramChatSurface() && resourceProvider == null ? homeSearchSurfaceColors : null" in dialogs
+assert "hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect" in dialogs
+assert "folderId == 0 && communityId == 0 && searchString == null && !inPreviewMode" in dialogs
+assert "Theme.key_graySection) return HundredGramGraphitePalette.CARD" in dialogs
+assert "BlurredBackgroundProviderImpl.topPanel(getHomeChromeColors())" in dialogs
+search_pager = (ui / "Components/SearchViewPager.java").read_text()
+assert "fragment.getHomeSearchSurfaceColors()" in search_pager
+assert "fragment.getHomeSearchCardColors()" in search_pager
+assert "fragment.getAllowGlobalSearch(), homeSearchColors" in search_pager
+filtered = (ui / "FilteredSearchView.java").read_text()
+assert "fragment instanceof DialogsActivity" in filtered
+assert "ThemeBind.backgroundColor(this, Theme.key_windowBackgroundWhite, homeSearchColors)" in filtered
+search_adapter = (ui / "Adapters/DialogsSearchAdapter.java").read_text()
+assert search_adapter.count("ThemeBind.backgroundColor(cell, Theme.key_windowBackgroundWhite, resourcesProvider)") == 3
+print("100gram navigation contract passed: 4 live pager routes, 2 locales, restored selection and Back, auth branch, genuine profile, preserved Calls/Contacts, insets/accessibility and scoped graphite root/header/search wiring.")

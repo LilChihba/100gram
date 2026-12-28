@@ -187,6 +187,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private View navigationBar;
     private View actionBarFadeView;
+    private Drawable nativeActionBarFadeBackground;
+    private boolean graphiteChromeApplied;
 
     private int versionViewPressCount = 0;
 
@@ -248,7 +250,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 super.dispatchDraw(canvas);
                 glassEngine.invalidate();
                 if (!hasMainTabs) {
-                    AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight);
+                    AndroidUtilities.drawNavigationBarProtection(canvas, this,
+                            usesGraphiteChrome()
+                                    ? HundredGramGraphitePalette.SURFACE : getThemedColor(Theme.key_windowBackgroundWhite),
+                            navigationBarHeight);
                 }
             }
 
@@ -350,7 +355,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
         actionBarFadeView = new View(context);
-        actionBarFadeView.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(actionBarFadeView));
+        nativeActionBarFadeBackground = getBaseSimpleGlass().createActionBarFadeDrawable(actionBarFadeView);
+        actionBarFadeView.setBackground(nativeActionBarFadeBackground);
+        graphiteChromeApplied = false;
         contentView.addView(actionBarFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
         contentView.addView(simpleActionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP));
 
@@ -547,12 +554,39 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private int lastNavigationBarColor;
 
+    // Settings owns a transparent root in Telegram. Paint it explicitly in the
+    // stock dark theme; keep the rounded section provider (CARD) for the items.
+    private boolean usesGraphiteChrome() {
+        return HundredGramGraphitePalette.applies(super.getResourceProvider());
+    }
+
+    private void updateGraphiteChrome() {
+        if (contentView == null || actionBarFadeView == null) return;
+        final boolean graphite = HundredGramGraphitePalette.applies(super.getResourceProvider());
+        if (graphiteChromeApplied == graphite) return;
+        graphiteChromeApplied = graphite;
+        if (graphite) {
+            contentView.setBackgroundColor(HundredGramGraphitePalette.SURFACE);
+            actionBarFadeView.setBackgroundColor(HundredGramGraphitePalette.SURFACE);
+        } else {
+            contentView.setBackground(null);
+            actionBarFadeView.setBackground(nativeActionBarFadeBackground);
+        }
+    }
+
+    @Override public void onThemeColorsChanged() {
+        super.onThemeColorsChanged();
+        updateGraphiteChrome();
+    }
+
     public void updateColors() {
+        updateGraphiteChrome();
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
 
-        final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
+        final int navigationBarColor = HundredGramGraphitePalette.applies(super.getResourceProvider())
+                ? HundredGramGraphitePalette.SURFACE : getThemedColor(Theme.key_windowBackgroundWhite);
         if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
             lastNavigationBarColor = navigationBarColor;
             navigationBar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { Theme.multAlpha(navigationBarColor, 0.0f), navigationBarColor }));

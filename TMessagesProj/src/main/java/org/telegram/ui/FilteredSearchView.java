@@ -289,12 +289,16 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
     private UiCallback uiCallback;
 
+    private final Theme.ResourcesProvider homeSearchColors;
+
     public FilteredSearchView(@NonNull BaseFragment fragment) {
         super(fragment.getParentActivity());
         parentFragment = fragment;
         Context context = parentActivity = fragment.getParentActivity();
-        ThemeBind.backgroundColor(this, Theme.key_windowBackgroundWhite);
-        recyclerListView = new RecyclerListView(context) {
+        homeSearchColors = fragment instanceof DialogsActivity
+                ? ((DialogsActivity) fragment).getHomeSearchSurfaceColors() : null;
+        ThemeBind.backgroundColor(this, Theme.key_windowBackgroundWhite, homeSearchColors);
+        recyclerListView = new RecyclerListView(context, homeSearchColors) {
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
@@ -1041,7 +1045,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                     break;
                 case 2:
                     view = new GraySectionCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_graySection) & 0xf2ffffff);
+                    view.setBackgroundColor(Theme.getColor(Theme.key_graySection, homeSearchColors) & 0xf2ffffff);
                     break;
                 case 1:
                 default:
@@ -1278,7 +1282,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
         public View getSectionHeaderView(int section, View view) {
             if (view == null) {
                 view = new GraySectionCell(mContext);
-                view.setBackgroundColor(Theme.getColor(Theme.key_graySection) & 0xf2ffffff);
+                view.setBackgroundColor(Theme.getColor(Theme.key_graySection, homeSearchColors) & 0xf2ffffff);
             }
             if (section == 0) {
                 view.setAlpha(0f);
@@ -1419,7 +1423,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
         public View getSectionHeaderView(int section, View view) {
             if (view == null) {
                 view = new GraySectionCell(mContext);
-                view.setBackgroundColor(Theme.getColor(Theme.key_graySection) & 0xf2ffffff);
+                view.setBackgroundColor(Theme.getColor(Theme.key_graySection, homeSearchColors) & 0xf2ffffff);
             }
             if (section == 0) {
                 view.setAlpha(0f);

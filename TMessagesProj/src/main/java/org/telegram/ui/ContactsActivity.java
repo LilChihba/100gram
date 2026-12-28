@@ -251,6 +251,30 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         return hasMainTabs ? HundredGramGraphitePalette.settings(super.getResourceProvider()) : super.getResourceProvider();
     }
 
+    private Drawable nativeHomeHeaderBackground;
+    private boolean graphiteHeaderApplied;
+
+    @Override
+    protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        // Keep the native glass background so light/custom themes can be restored.
+        nativeHomeHeaderBackground = simpleActionBar.getBackground();
+        graphiteHeaderApplied = false;
+        updateGraphiteHeader();
+    }
+
+    private void updateGraphiteHeader() {
+        if (!hasMainTabs || simpleActionBar == null) return;
+        final boolean graphite = HundredGramGraphitePalette.applies(super.getResourceProvider());
+        if (graphiteHeaderApplied == graphite) return;
+        graphiteHeaderApplied = graphite;
+        if (graphite) {
+            simpleActionBar.setBackgroundColor(HundredGramGraphitePalette.SURFACE);
+        } else {
+            simpleActionBar.setBackground(nativeHomeHeaderBackground);
+        }
+    }
+
     @Override
     public View createView(Context context) {
         searching = false;
@@ -1450,6 +1474,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     public void onThemeColorsChanged() {
         try {
             super.onThemeColorsChanged();
+            updateGraphiteHeader();
             cellDelegateThemeColors();
             applyThemeColorsHook();
     

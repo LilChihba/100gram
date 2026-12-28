@@ -1966,7 +1966,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
 
             if (drawMovingViewsOverlayed()) {
-                paint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                paint.setColor(chatSurfaceColors.getColor(Theme.key_windowBackgroundWhite));
                 for (int i = 0; i < getChildCount(); i++) {
                     View view = getChildAt(i);
 
@@ -2420,7 +2420,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         return 0;
                     }
                     movingView = (DialogCell) viewHolder.itemView;
-                    ThemeBind.backgroundColor(movingView, Theme.key_windowBackgroundWhite, DialogsActivity.this.getResourceProvider());
+                    ThemeBind.backgroundColor(movingView, Theme.key_windowBackgroundWhite,
+                            isHundredGramChatSurface() ? chatSurfaceColors : DialogsActivity.this.getResourceProvider());
                     swipeFolderBack = false;
                     return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
                 } else {
@@ -2686,9 +2687,41 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && folderId == 0 && communityId == 0 && searchString == null && !inPreviewMode;
     }
 
-    // Only paint the root list and its own chrome. Never pass this provider to a child screen.
+    // Only paint the root list and its own chrome. Never pass this provider to a chat.
     private final Theme.ResourcesProvider chatSurfaceColors =
             key -> HundredGramChatPalette.color(isHundredGramChatSurface(), getResourceProvider(), key);
+
+    // Embedded home search has flat lists rather than settings cards. These keys
+    // are used only by its own result/background views, not by a child ChatActivity.
+    private final Theme.ResourcesProvider homeSearchSurfaceColors = key -> {
+        if (HundredGramChatPalette.applies(isHundredGramChatSurface(), getResourceProvider())) {
+            if (key == Theme.key_windowBackgroundWhite || key == Theme.key_windowBackgroundGray
+                    || key == Theme.key_actionBarDefault) return HundredGramGraphitePalette.SURFACE;
+            if (key == Theme.key_graySection) return HundredGramGraphitePalette.CARD;
+        }
+        return chatSurfaceColors.getColor(key);
+    };
+
+    public Theme.ResourcesProvider getHomeSearchSurfaceColors() {
+        return isHundredGramChatSurface() && resourceProvider == null ? homeSearchSurfaceColors : null;
+    }
+
+    private final Theme.ResourcesProvider homeSearchCardColors = key -> {
+        if (HundredGramChatPalette.applies(isHundredGramChatSurface(), getResourceProvider())
+                && (key == Theme.key_windowBackgroundWhite || key == Theme.key_dialogBackground)) {
+            return HundredGramGraphitePalette.CARD;
+        }
+        return homeSearchSurfaceColors.getColor(key);
+    };
+
+    /** Grouped results (channels/bots/hashtags) keep a distinct card over the flat search root. */
+    public Theme.ResourcesProvider getHomeSearchCardColors() {
+        return getHomeSearchSurfaceColors() != null ? homeSearchCardColors : null;
+    }
+
+    private Theme.ResourcesProvider getHomeChromeColors() {
+        return isHundredGramChatSurface() && resourceProvider == null ? chatSurfaceColors : resourceProvider;
+    }
 
     public DialogsActivity(Bundle args) {
         super(args);
@@ -4667,7 +4700,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         searchTabsAndFiltersLayout = new SearchTabsAndFiltersLayout(getContext());
         contentView.addView(searchTabsAndFiltersLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, SEARCH_TABS_HEIGHT, Gravity.TOP, 4, 0, 4, 0));
 
-        BlurredBackgroundDrawable searchTabsViewBackground = iBlur3FactoryLiquidGlass.create(searchTabsAndFiltersLayout, BlurredBackgroundProviderImpl.topPanel(resourceProvider));
+        BlurredBackgroundDrawable searchTabsViewBackground = iBlur3FactoryLiquidGlass.create(searchTabsAndFiltersLayout, BlurredBackgroundProviderImpl.topPanel(getHomeChromeColors()));
         searchTabsViewBackground.setRadius(dp(18));
         searchTabsViewBackground.setPadding(dp(6.666f));
         searchTabsAndFiltersLayout.setPadding(0, dp(7), 0, dp(7));
@@ -4753,7 +4786,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
 
             BlurredBackgroundDrawable topPanelLayoutBackground = iBlur3FactoryLiquidGlass.create(topPanelLayout)
-                .setColorProvider(BlurredBackgroundProviderImpl.topPanel(resourceProvider))
+                .setColorProvider(BlurredBackgroundProviderImpl.topPanel(getHomeChromeColors()))
                 .setPadding(dp(7));
 
             topPanelLayout.setPadding(dp(11), dp(21), dp(11), dp(21));
@@ -5120,7 +5153,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         if (fragmentSearchField != null) {
-            fragmentSearchField.setupBlurredBackground(iBlur3FactoryLiquidGlass.create(fragmentSearchField, BlurredBackgroundProviderImpl.topPanel(resourceProvider)));
+            fragmentSearchField.setupBlurredBackground(iBlur3FactoryLiquidGlass.create(fragmentSearchField, BlurredBackgroundProviderImpl.topPanel(getHomeChromeColors())));
         }
 
         dialogStoriesCell = new DialogStoriesCell(context, this, currentAccount, isArchive() ? DialogStoriesCell.TYPE_ARCHIVE : DialogStoriesCell.TYPE_DIALOGS) {
@@ -7575,7 +7608,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             setDialogsListFrozen(true);
             viewPages[0].listView.setVerticalScrollBarEnabled(false);
             if (searchViewPager != null) {
-                ThemeBind.backgroundColor(searchViewPager, Theme.key_windowBackgroundWhite, getResourceProvider());
+                Theme.ResourcesProvider searchColors = getHomeSearchSurfaceColors();
+                ThemeBind.backgroundColor(searchViewPager, Theme.key_windowBackgroundWhite,
+                        searchColors != null ? searchColors : getResourceProvider());
             }
             searchAnimator = new AnimatorSet();
             ArrayList<Animator> animators = new ArrayList<>();

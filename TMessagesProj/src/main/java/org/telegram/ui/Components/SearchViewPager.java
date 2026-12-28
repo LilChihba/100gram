@@ -166,6 +166,9 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         this.communityId = communityId;
         parent = fragment;
         this.chatPreviewDelegate = chatPreviewDelegate;
+        // A provider exists only for the main, embedded Chats search.
+        final Theme.ResourcesProvider homeSearchColors = fragment.getHomeSearchSurfaceColors();
+        final Theme.ResourcesProvider homeSearchCardColors = fragment.getHomeSearchCardColors();
 
         itemAnimator = new DefaultItemAnimator();
         itemAnimator.setAddDuration(150);
@@ -175,7 +178,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         itemAnimator.setMoveInterpolator(new OvershootInterpolator(1.1f));
         itemAnimator.setTranslationInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
 
-        dialogsSearchAdapter = new DialogsSearchAdapter(context, fragment, type, initialDialogsType, itemAnimator, fragment.getAllowGlobalSearch(), null) {
+        dialogsSearchAdapter = new DialogsSearchAdapter(context, fragment, type, initialDialogsType, itemAnimator, fragment.getAllowGlobalSearch(), homeSearchColors) {
             @Override
             public void notifyDataSetChanged() {
                 int itemCount = getCurrentItemCount();
@@ -276,7 +279,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             dialogsSearchAdapter.setFilterDialogIds(dialogIds);
         }
 
-        searchListView = new RecyclerListView(context) {
+        searchListView = new RecyclerListView(context, homeSearchColors) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (dialogsSearchAdapter != null && itemAnimator != null && searchLayoutManager != null && dialogsSearchAdapter.showMoreAnimation) {
@@ -389,7 +392,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         channelsItemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         channelsItemAnimator.setDurations(350);
 
-        channelsSearchListView = new RecyclerListView(context);
+        channelsSearchListView = new RecyclerListView(context, homeSearchCardColors);
         channelsSearchListView.setItemAnimator(channelsItemAnimator);
         channelsSearchListView.setPivotY(0);
         channelsSearchListView.setVerticalScrollBarEnabled(true);
@@ -419,7 +422,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         channelsSearchContainer.addView(channelsEmptyView);
         channelsSearchContainer.addView(channelsSearchListView);
         channelsSearchListView.setEmptyView(channelsEmptyView);
-        channelsSearchListView.setAdapter(channelsSearchAdapter = new DialogsChannelsAdapter(channelsSearchListView, context, currentAccount, folderId, null) {
+        channelsSearchListView.setAdapter(channelsSearchAdapter = new DialogsChannelsAdapter(channelsSearchListView, context, currentAccount, folderId, homeSearchCardColors) {
             @Override
             public void update(boolean animated) {
                 super.update(animated);
@@ -469,7 +472,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         botsItemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         botsItemAnimator.setDurations(350);
 
-        botsSearchListView = new RecyclerListView(context);
+        botsSearchListView = new RecyclerListView(context, homeSearchCardColors);
         botsSearchListView.setItemAnimator(botsItemAnimator);
         botsSearchListView.setPivotY(0);
         botsSearchListView.setClipToPadding(false);
@@ -499,7 +502,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         botsSearchContainer.addView(botsEmptyView);
         botsSearchContainer.addView(botsSearchListView);
         botsSearchListView.setEmptyView(botsEmptyView);
-        botsSearchListView.setAdapter(botsSearchAdapter = new DialogsBotsAdapter(botsSearchListView, context, currentAccount, folderId, false, null) {
+        botsSearchListView.setAdapter(botsSearchAdapter = new DialogsBotsAdapter(botsSearchListView, context, currentAccount, folderId, false, homeSearchCardColors) {
             @Override
             public void update(boolean animated) {
                 super.update(animated);
@@ -542,7 +545,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         hashtagItemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         hashtagItemAnimator.setDurations(350);
 
-        hashtagSearchListView = new RecyclerListView(context);
+        hashtagSearchListView = new RecyclerListView(context, homeSearchCardColors);
         hashtagSearchListView.setItemAnimator(hashtagItemAnimator);
         hashtagSearchListView.setPivotY(0);
         hashtagSearchListView.setVerticalScrollBarEnabled(true);
@@ -572,7 +575,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         hashtagSearchContainer.addView(hashtagEmptyView);
         hashtagSearchContainer.addView(hashtagSearchListView);
         hashtagSearchListView.setEmptyView(hashtagEmptyView);
-        hashtagSearchListView.setAdapter(hashtagSearchAdapter = new HashtagsSearchAdapter(hashtagSearchListView, context, currentAccount, folderId, null) {
+        hashtagSearchListView.setAdapter(hashtagSearchAdapter = new HashtagsSearchAdapter(hashtagSearchListView, context, currentAccount, folderId, homeSearchCardColors) {
             @Override
             public void update(boolean animated) {
                 super.update(animated);
