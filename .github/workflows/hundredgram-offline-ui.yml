@@ -1,7 +1,7 @@
 name: 100gram offline Android UI
 on:
   push:
-    branches: [integration/ui-shell-v2]
+    branches: [integration/ui-shell-v2, integration/ui-polish-v3]
     paths:
       - 'TMessagesProj/**'
       - 'TMessagesProj_*/**'
@@ -65,7 +65,7 @@ jobs:
           df -h .
       - name: Disposable offline emulator (no login or user data)
         shell: bash
-        timeout-minutes: 28
+        timeout-minutes: 70
         run: bash Tools/hundredgram/ui-shell-qa/ci-emulator.sh
       - name: Upload only allowlisted synthetic UI screenshots
         if: always()
@@ -74,17 +74,32 @@ jobs:
           name: synthetic-ui-${{ github.sha }}
           path: |
             ${{ runner.temp }}/hg-ui/onboarding.png
+            ${{ runner.temp }}/hg-ui/phone.png
             ${{ runner.temp }}/hg-ui/tabs.png
             ${{ runner.temp }}/hg-ui/hub.png
-            ${{ runner.temp }}/hg-ui/ghost.png
+            ${{ runner.temp }}/hg-ui/appearance.png
             ${{ runner.temp }}/hg-ui/plugins.png
-            ${{ runner.temp }}/hg-ui/feed.png
             ${{ runner.temp }}/hg-ui/chats-light.png
             ${{ runner.temp }}/hg-ui/chats-dark.png
             ${{ runner.temp }}/hg-ui/chats-custom.png
-            ${{ runner.temp }}/hg-ui/hub-large.png
+            ${{ runner.temp }}/hg-ui/profile-light.png
+            ${{ runner.temp }}/hg-ui/settings-light.png
+            ${{ runner.temp }}/hg-ui/hub-light.png
+            ${{ runner.temp }}/hg-ui/plugins-light.png
+            ${{ runner.temp }}/hg-ui/profile-dark.png
+            ${{ runner.temp }}/hg-ui/settings-dark.png
             ${{ runner.temp }}/hg-ui/hub-dark.png
+            ${{ runner.temp }}/hg-ui/plugins-dark.png
+            ${{ runner.temp }}/hg-ui/profile-custom.png
+            ${{ runner.temp }}/hg-ui/settings-custom.png
+            ${{ runner.temp }}/hg-ui/hub-custom.png
+            ${{ runner.temp }}/hg-ui/plugins-custom.png
+            ${{ runner.temp }}/hg-ui/hub-large.png
             ${{ runner.temp }}/hg-ui/hub-rtl.png
+            ${{ runner.temp }}/hg-ui/profile-empty.png
+            ${{ runner.temp }}/hg-ui/profile-music.png
+            ${{ runner.temp }}/hg-ui/profile-date.png
+            ${{ runner.temp }}/hg-ui/profile-date-unavailable.png
             ${{ runner.temp }}/hg-ui/diagnostic-entry.png
             ${{ runner.temp }}/hg-ui/diagnostic-manager.png
             ${{ runner.temp }}/hg-ui/diagnostic-navigation.png
@@ -93,5 +108,7 @@ jobs:
             ${{ runner.temp }}/hg-ui/diagnostic-accent.png
             ${{ runner.temp }}/hg-ui/diagnostic-large-ru.png
             ${{ runner.temp }}/hg-ui/diagnostic-rtl-ar.png
+            ${{ runner.temp }}/hg-ui/diagnostic-profile-empty.png
+            ${{ runner.temp }}/hg-ui/diagnostic-profile-metadata.png
           if-no-files-found: ignore
           retention-days: 3
