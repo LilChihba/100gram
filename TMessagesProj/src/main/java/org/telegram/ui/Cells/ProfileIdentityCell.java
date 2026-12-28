@@ -6,6 +6,7 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.text.Layout;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -73,21 +74,23 @@ public final class ProfileIdentityCell extends LinearLayout {
         copy.addView(number);
         copy.addView(caption);
 
-        // A visible disclosure belongs outside the ID-copy hit area. It may wrap at large font sizes
-        // without pushing the calendar out of the shared fixed trailing slot.
-        LinearLayout column = new LinearLayout(context);
-        column.setOrientation(VERTICAL);
-        column.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        column.addView(copy, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        // Compact disclosure belongs to the trailing calendar action, not below the copied ID.
+        // The text may wrap, but the calendar itself always occupies the native QR's fixed end slot.
+        LinearLayout actionGroup = new LinearLayout(context);
+        actionGroup.setOrientation(HORIZONTAL);
+        actionGroup.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        actionGroup.setGravity(Gravity.CENTER_VERTICAL);
+        actionGroup.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         externalNotice = new TextView(context);
         externalNotice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        externalNotice.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        externalNotice.setGravity((rtl ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
         externalNotice.setText(getString(R.string.hg_profile_registration_manual_notice));
-        externalNotice.setPadding(dp(18), 0, dp(8), dp(8));
-        if (rtl) externalNotice.setPadding(dp(8), 0, dp(18), dp(8));
-        externalNotice.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES); // Read the visible notice independently; calendar has full action disclosure.
+        externalNotice.setPadding(dp(4), dp(6), dp(4), dp(6));
+        externalNotice.setSingleLine(false);
+        externalNotice.setEllipsize(null);
+        externalNotice.setMaxWidth(dp(124));
+        externalNotice.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         externalNotice.setVisibility(GONE);
-        column.addView(externalNotice, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         calendar = new ImageButton(context);
         calendar.setScaleType(ImageView.ScaleType.CENTER);
@@ -109,9 +112,13 @@ public final class ProfileIdentityCell extends LinearLayout {
         LayoutParams cal = new LayoutParams(dp(TextDetailCell.TRAILING_ACTION_SIZE_DP), dp(TextDetailCell.TRAILING_ACTION_SIZE_DP));
         if (rtl) cal.leftMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP);
         else cal.rightMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP);
-        if (!rtl) addView(column, cp);
-        addView(calendar, cal);
-        if (rtl) addView(column, cp);
+        LayoutParams notice = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        if (!rtl) actionGroup.addView(externalNotice, notice);
+        actionGroup.addView(calendar, cal);
+        if (rtl) actionGroup.addView(externalNotice, notice);
+        if (!rtl) addView(copy, cp);
+        addView(actionGroup, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        if (rtl) addView(copy, cp);
         updateColors();
     }
 
@@ -148,12 +155,35 @@ public final class ProfileIdentityCell extends LinearLayout {
         }
     }
 
+    @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        // Leave a reasonable width for the 64-bit ID and reserve the native end slot first.
+        // With narrower rows the adjacent caption wraps; it never pushes or shrinks the icon.
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            int room = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
+                    - dp(TextDetailCell.TRAILING_ACTION_SIZE_DP) - dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP));
+            int copyReserve = Math.min(dp(136), (int) (room * 0.64f));
+            int labelMax = Math.min(dp(124), Math.max(0, room - copyReserve));
+            if (externalNotice.getMaxWidth() != labelMax) externalNotice.setMaxWidth(labelMax);
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
     public boolean isExternalActionAdvertised() {
         if (lookupRunning || !isBoundTo(boundId) || !externalNotice.isShown()) return false;
+        // A partially clipped or incomplete caption cannot authorize a direct transfer.
+        // Check the actual laid-out text as well as the visible view rectangle.
+        Layout layout = externalNotice.getLayout();
+        if (externalNotice.getWidth() < dp(48) || layout == null || layout.getLineCount() == 0
+                || layout.getLineEnd(layout.getLineCount() - 1) != externalNotice.getText().length()
+                || layout.getHeight() > externalNotice.getHeight()
+                        - externalNotice.getCompoundPaddingTop() - externalNotice.getCompoundPaddingBottom()) return false;
+        for (int line = 0; line < layout.getLineCount(); line++) {
+            if (layout.getEllipsisCount(line) != 0 || layout.getLineLeft(line) < -1f
+                    || layout.getLineRight(line) > layout.getWidth() + 1f) return false;
+        }
         Rect visible = new Rect();
-        // A partially clipped disclosure cannot authorize a direct transfer, even if the icon is visible.
-        return externalNotice.getVisibility() == VISIBLE && externalNotice.getWidth() > 0
-                && externalNotice.getHeight() > 0 && externalNotice.getLocalVisibleRect(visible)
+        return externalNotice.getVisibility() == VISIBLE && externalNotice.getHeight() > 0
+                && externalNotice.getLocalVisibleRect(visible)
                 && visible.width() == externalNotice.getWidth() && visible.height() == externalNotice.getHeight();
     }
 
