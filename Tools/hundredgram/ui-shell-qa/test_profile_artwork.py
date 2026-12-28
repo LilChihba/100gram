@@ -53,10 +53,10 @@ class ProfileArtworkTest(unittest.TestCase):
         self.assertIn("sharedArtwork = null;", CELL)
         self.assertIn("artwork.setImageBitmap((Bitmap) null);", CELL)
 
-    def test_larger_art_reserves_label_width_and_scales_height(self):
-        self.assertIn("CARD_HEIGHT_DP = 110", CELL)
-        self.assertIn("ARTWORK_SIZE_DP = 80", CELL)
-        self.assertIn("ARTWORK_RADIUS_DP = 14", CELL)
+    def test_compact_art_reserves_label_width_and_scales_height(self):
+        self.assertIn("CARD_HEIGHT_DP = 90", CELL)
+        self.assertIn("ARTWORK_SIZE_DP = 64", CELL)
+        self.assertIn("ARTWORK_RADIUS_DP = 12", CELL)
         self.assertIn('ARTWORK_THUMB_FILTER = "80_80"', CELL)
         self.assertIn("card.setMinimumHeight(dp(CARD_HEIGHT_DP))", CELL)
         self.assertIn("new FrameLayout.LayoutParams(-1, -2)", CELL)
@@ -70,12 +70,12 @@ class ProfileArtworkTest(unittest.TestCase):
         # Model the exact adaptive width guard in dp, without device/font assumptions.
         for width in (160, 180, 240, 280, 320, 360, 480):
             content = max(0, width - 2*12 - 2*14 - 12)
-            side = min(80, max(56, content - 116))
+            side = min(64, max(56, content - 116))
             side = min(side, max(0, content - 56))
             self.assertGreaterEqual(content - side, 56, width)
-            self.assertLessEqual(side, 80)
+            self.assertLessEqual(side, 64)
             if width >= 320:
-                self.assertEqual(side, 80)
+                self.assertEqual(side, 64)
 
     def test_detached_card_and_real_pixels_drive_gradient(self):
         self.assertIn("setTag(RecyclerListView.TAG_NOT_SECTION)", CELL)
