@@ -176,6 +176,13 @@ class ManualRegistrationTest(unittest.TestCase):
         self.assertIn("R.string.hg_profile_registration_manual_calendar", cell)
         self.assertIn("externalNotice.getLocalVisibleRect(visible)", cell)
         self.assertIn("visible.height() == externalNotice.getHeight()", cell)
+        self.assertIn("layout.getLineEnd(layout.getLineCount() - 1) != externalNotice.getText().length()", cell)
+        self.assertIn("layout.getEllipsisCount(line) != 0", cell)
+        self.assertIn("layout.getLineRight(line) > layout.getWidth() + 1f", cell)
+        self.assertIn("layout.getHeight() > externalNotice.getHeight()", cell)
+        self.assertIn("externalNotice.getWidth() < dp(48)", cell)
+        self.assertIn("actionGroup.addView(externalNotice, notice)", cell)
+        self.assertNotIn("copy.addView(externalNotice", cell)
         self.assertIn("calendar.setEnabled(!running)", cell)
         self.assertIn("onDetach.accept(this)", cell)
         self.assertNotIn("sendRequest(", cell)
@@ -211,7 +218,11 @@ class ManualRegistrationTest(unittest.TestCase):
                 self.assertIn("@ayugrambot", disclosure)
                 self.assertIn("ID", disclosure)
                 self.assertIn("account" if bucket == "values" else "аккаунт", disclosure)
-                self.assertIn("third-party" if bucket == "values" else "сторонн", disclosure)
+            self.assertIn("ID → @ayugrambot", strings["hg_profile_registration_manual_notice"])
+            self.assertIn("from your account" if bucket == "values" else "от вашего аккаунта",
+                          strings["hg_profile_registration_manual_notice"])
+            self.assertIn("third-party" if bucket == "values" else "сторонн",
+                          strings["hg_profile_registration_manual_calendar"])
             self.assertNotIn("hg_profile_registration_manual_confirm", strings)
             self.assertIn("@ayugrambot", strings["hg_profile_registration_manual_source"])
 
