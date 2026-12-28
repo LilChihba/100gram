@@ -283,5 +283,39 @@ class CalendarOverlayTest(unittest.TestCase):
             lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
 
 
+class UniformV5GeometryTest(unittest.TestCase):
+    def synthetic_frame(self,art_size):
+        import struct
+        w,h=400,700
+        pixels=bytearray(bytes((24,24,24,255))*(w*h))
+        for y in range(220,220+art_size):
+            color=smoke.ART_CYAN if y < 220+art_size//2 else smoke.ART_ORANGE
+            for x in range(40,40+art_size):
+                k=4*(y*w+x)
+                pixels[k:k+4]=bytes(color+(255,))
+        return struct.pack("<III",w,h,1)+pixels
+
+    def test_artwork_extent_matches_80dp_and_taller_card(self):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.run=Mock(return_value=self.synthetic_frame(80))
+        lab.shell=Mock(return_value="Physical density: 160")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(lab.artwork_extent([10,200,390,328]),(80,80,128))
+            lab.run.return_value=self.synthetic_frame(50)
+            with self.assertRaisesRegex(RuntimeError,"not near 80dp"):
+                lab.artwork_extent([10,200,390,328])
+
+    def test_profile_requires_v5_uniform_factory_card_and_base(self):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.viewport=(0,0,400,700)
+        lab.wait=Mock(return_value=([10,270,330,330],{}))
+        lab.sample=Mock(side_effect=[[(35,35,35)]*20,[(35,35,35)]*20,[(24,24,24)]*20])
+        with contextlib.redirect_stdout(io.StringIO()):
+            lab.verify_profile_info_dark()
+            lab.sample=Mock(side_effect=[[(24,24,24)]*20,[(24,24,24)]*20,[(16,16,16)]*20])
+            with self.assertRaisesRegex(RuntimeError,"not distinctly graphite"):
+                lab.verify_profile_info_dark()
+
+
 if __name__ == "__main__":
     unittest.main()

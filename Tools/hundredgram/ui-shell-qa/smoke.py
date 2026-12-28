@@ -490,10 +490,49 @@ class Lab:
         time.sleep(1)
         self.capture(name)
         points = self.sample((.04,.10,.96,.87))
-        graphite = self.gray_ratio(points,24,4) + self.gray_ratio(points,35,4)
-        print(name, "graphite canvas/card share %.3f" % graphite, flush=True)
-        check(graphite > .35 if expect else graphite < .30,
-              name + (" did not use neutral graphite surfaces" if expect else " unexpectedly uses default graphite"))
+        surface = self.gray_ratio(points,24,4)
+        cards = self.gray_ratio(points,35,4)
+        graphite = surface + cards
+        header = self.gray_ratio(self.sample((.04,.028,.96,.076)),24,6)
+        print(name, "#181818 surface share %.3f; #232323 card share %.3f; header %.3f" %
+              (surface,cards,header), flush=True)
+        check((graphite > .35 and surface > .04 and header > .15) if expect else graphite < .30,
+              name + (" did not use neutral graphite surfaces/header" if expect else " unexpectedly uses default graphite"))
+
+    def verify_root_search(self,name,*,expect):
+        # Native embedded root search, no text entered and no real query.
+        search=r"Search Chats|Поиск чатов|Search|Поиск"
+        self.tap(search)
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            tree=self.screen()
+            bottom_tabs=[b for b,n in self.nodes(self.TAB_NAMES[self.CHATS],tree) if b[1] > self.viewport[3]*.62]
+            if self.nodes(search,tree) and not bottom_tabs:
+                break
+            time.sleep(.35)
+        else:
+            raise RuntimeError("Embedded native Chats search did not become visible")
+        self.capture(name)
+        # Exclude IME and focus/IME suggestion strips; sample flat search canvas.
+        base=self.sample((.04,.14,.95,.55))
+        ratio=self.gray_ratio(base,24,4)
+        header=self.gray_ratio(self.sample((.04,.028,.96,.076)),24,6)
+        print(name, "#181818 search canvas share %.3f, header %.3f" % (ratio,header),flush=True)
+        check((ratio>.35 and header>.15) if expect else ratio<.30,
+              name+" did not preserve the intended search canvas/header")
+        for _ in range(3):
+            self.back()
+            if any(b[1]>self.viewport[3]*.62 for b,n in self.nodes(self.TAB_NAMES[self.CHATS])):
+                break
+        else:
+            raise RuntimeError("Back did not restore root Chats after embedded search")
+
+    def verify_card_surface(self, label):
+        rect,_=self.wait(label)
+        blank=self.bounds_region(rect,(.62,.24,.82,.77))
+        share=self.gray_ratio(self.sample(blank),35,4)
+        print("Nested card #232323 share %.3f" % share,flush=True)
+        check(share>.35,"Nested stock graphite card is not near #232323")
 
     def fresh(self, *, signed=False, language="en", dark=False, custom=False, large=False, rich=False, estimated=False):
         # Only the app installed by prepare(), on the very same isolated, disposable AVD.
@@ -520,6 +559,7 @@ class Lab:
         time.sleep(1)
         self.capture("chats-light")
         check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,7)<.2, "Light Chats canvas unexpectedly graphite")
+        self.verify_root_search("search-light",expect=False)
         self.visit_contacts()
         self.verify_graphite("contacts-light",expect=False)
         self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
@@ -545,6 +585,7 @@ class Lab:
         vw,vh = self.viewport[2:]
         pill = self.sample((rect[0]/vw,rect[1]/vh,rect[2]/vw,rect[3]/vh))
         check(self.gray_ratio(pill,35,8)>.16, "Bottom pill did not retain the raised graphite surface")
+        self.verify_root_search("search-dark",expect=True)
         self.visit_contacts()
         self.verify_graphite("contacts-dark")
         self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
@@ -556,15 +597,18 @@ class Lab:
         self.tap(self.MOD_ENTRY)
         self.wait(self.APPEARANCE)
         self.verify_graphite("hub-dark")
+        self.verify_card_surface(self.PLUGINS)
         self.seek(self.PLUGINS)
         self.plugin_switch(True)
         self.verify_graphite("plugins-dark")
+        self.verify_card_surface(self.ENGINE)
 
     def custom(self):
         self.wait(self.TAB_NAMES[self.CHATS],bottom=True)
         time.sleep(1)
         self.capture("chats-custom")
         check(self.gray_ratio(self.sample((.04,.24,.25,.68)),24,5)<.5, "Explicit accent is being replaced by default graphite")
+        self.verify_root_search("search-custom",expect=False)
         self.visit_contacts()
         self.verify_graphite("contacts-custom",expect=False)
         self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
@@ -798,14 +842,43 @@ class Lab:
         info=self.sample(middle)+self.sample(far)
         _,vh=self.viewport[2:]
         outside=self.sample((.003,(rect[1]+(rect[3]-rect[1])*.25)/vh,.022,(rect[1]+(rect[3]-rect[1])*.75)/vh))
-        info_share=self.gray_ratio(info,24,3)
-        outer_share=self.gray_ratio(outside,16,3)
-        print("Profile info card #181818 ratio %.3f, outer #101010 ratio %.3f"%(info_share,outer_share),flush=True)
+        info_share=self.gray_ratio(info,35,3)
+        outer_share=self.gray_ratio(outside,24,3)
+        print("Profile info card #232323 ratio %.3f, outer #181818 ratio %.3f"%(info_share,outer_share),flush=True)
         check(info_share>.45 and outer_share>.45, "Profile info card and canvas are not distinctly graphite")
+
+    def artwork_extent(self, rect):
+        raw=self.run("exec-out","screencap")
+        w,h,fmt=struct.unpack_from("<III",raw)
+        off=len(raw)-4*w*h
+        check(fmt in (1,2) and off in (12,16),"Unsupported artwork framebuffer")
+        x0,y0,x1,y1=rect
+        density=re.findall(r"density:\s*(\d+)",self.shell("wm","density"),re.I)
+        scale=int(density[-1])/160 if density else 1
+        bounds=[]
+        # Only the left, deliberately generated two-color cover; no protected artwork.
+        step=max(1,int(scale))
+        for y in range(max(0,y0),min(h,y1),step):
+            for x in range(max(0,x0),min(w,x0+int((x1-x0)*.38)),step):
+                k=off+4*(y*w+x)
+                p=tuple(raw[k:k+3])
+                if any(max(abs(a-b) for a,b in zip(p,c))<=24 for c in (ART_CYAN,ART_ORANGE)):
+                    bounds.append((x,y))
+        check(bounds,"Synthetic artwork color extent unavailable")
+        aw=(max(x for x,_ in bounds)-min(x for x,_ in bounds)+step)/scale
+        ah=(max(y for _,y in bounds)-min(y for _,y in bounds)+step)/scale
+        card_height=(y1-y0)/scale
+        print("Music card outer height %.1fdp; rendered art %.1fx%.1fdp"%(card_height,aw,ah),flush=True)
+        check(card_height>=108,"Music banner did not increase to at least 110dp card size")
+        if w/scale>=320:
+            check(72<=aw<=89 and 72<=ah<=89,"Regular-width music artwork is not near 80dp square")
+        else:
+            check(min(aw,ah)>=48,"Compact music artwork disappeared")
+        return aw,ah,card_height
 
     def verify_artwork(self, music):
         rect,_=self.wait(music)
-        area=self.bounds_region(rect,(.015,.08,.28,.92))
+        area=self.bounds_region(rect,(.015,.08,.36,.92))
         def share(pixels,target):
             return sum(max(abs(a-b) for a,b in zip(p,target))<=24 for p in pixels)/max(1,len(pixels))
         until=time.monotonic()+15
@@ -817,8 +890,9 @@ class Lab:
             check(time.monotonic()<until,"Synthetic local cover artwork did not render in the music banner")
             time.sleep(.6)
         print("PASS local cover pixels cyan %.3f, orange %.3f"%(cyan,orange),flush=True)
+        self.artwork_extent(rect)
         # Avoid the thumbnail and text by sampling the far-end rounded-card interior.
-        upper=self.sample(self.bounds_region(rect,(.29,.17,.40,.25)))
+        upper=self.sample(self.bounds_region(rect,(.32,.12,.44,.22)))
         lower=self.sample(self.bounds_region(rect,(.82,.64,.92,.78)))
         def median_rgb(points):
             check(len(points)>0,"Music color sample is empty")
