@@ -38,9 +38,9 @@ import org.telegram.ui.Components.RecyclerListView;
 
 /** Metadata-only presentation. Binding never opens the player or requests an audio document. */
 public final class ProfileMusicBannerCell extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
-    private static final int CARD_HEIGHT_DP = 110;
-    private static final int ARTWORK_SIZE_DP = 80;
-    private static final int ARTWORK_RADIUS_DP = 14;
+    private static final int CARD_HEIGHT_DP = 90;
+    private static final int ARTWORK_SIZE_DP = 64;
+    private static final int ARTWORK_RADIUS_DP = 12;
     private static final String ARTWORK_THUMB_FILTER = "80_80";
 
     private final int account;
@@ -85,7 +85,7 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         note = new ImageView(context);
         note.setScaleType(ImageView.ScaleType.FIT_CENTER);
         note.setImageResource(R.drawable.files_music);
-        tile.addView(note, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+        tile.addView(note, new FrameLayout.LayoutParams(dp(27), dp(27), Gravity.CENTER));
         artwork = new BackupImageView(context);
         artwork.setRoundRadius(dp(ARTWORK_RADIUS_DP));
         artwork.getImageReceiver().setCurrentAccount(account);
@@ -122,7 +122,7 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         int side = dp(ARTWORK_SIZE_DP);
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             // Reserve usable label width in split-screen or a narrow profile column.
-            // The art stays 80dp at normal phone widths; text remains weighted and ellipsized.
+            // The art stays 64dp at normal phone widths; text remains weighted and ellipsized.
             final int content = Math.max(0, MeasureSpec.getSize(widthMeasureSpec) -
                     getPaddingLeft() - getPaddingRight() - card.getPaddingLeft() - card.getPaddingRight() - dp(12));
             side = Math.min(side, Math.max(dp(56), content - dp(116)));
@@ -132,7 +132,7 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         final LinearLayout.LayoutParams imageParams = (LinearLayout.LayoutParams) tile.getLayoutParams();
         imageParams.width = imageParams.height = side;
         final FrameLayout.LayoutParams noteParams = (FrameLayout.LayoutParams) note.getLayoutParams();
-        noteParams.width = noteParams.height = Math.min(dp(30), side);
+        noteParams.width = noteParams.height = Math.min(dp(27), side);
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
@@ -170,7 +170,7 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         }
         GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{bgStart, bgEnd});
-        gradient.setCornerRadius(dp(20));
+        gradient.setCornerRadius(dp(18));
         card.setBackground(gradient);
         tile.setBackground(Theme.createRoundRectDrawable(dp(ARTWORK_RADIUS_DP), ColorUtils.blendARGB(bgStart, art, .19f)));
         int main = readableColor(primary, bgStart, bgEnd);
