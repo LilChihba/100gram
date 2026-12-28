@@ -263,7 +263,7 @@ class CalendarOverlayTest(unittest.TestCase):
         lab.shell=Mock()
         lab.capture=Mock()
         lab.screen=Mock(return_value=ET.fromstring("<hierarchy/>"))
-        lab.nodes=Mock(side_effect=[[],[([900,800,1020,920],{})],[],[],[([900,800,1020,920],{})]])
+        lab.nodes=Mock(side_effect=[[],[([900,800,1020,920],{})],[],[],[],[([900,800,1020,920],{})]])
         lab.wait=Mock(return_value=([450,925,1000,1050],{}))
         with contextlib.redirect_stdout(io.StringIO()):
             lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
@@ -271,6 +271,33 @@ class CalendarOverlayTest(unittest.TestCase):
                                                   unittest.mock.call("input","tap","725","987")])
         lab.wait.assert_called_once_with("Official date",seconds=6)
         lab.capture.assert_called_once_with("profile-date")
+
+    @patch("smoke.time.sleep")
+    def test_unavailable_manual_action_must_be_visible(self, delay):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.shell=Mock()
+        lab.capture=Mock()
+        lab.screen=Mock(return_value=ET.fromstring("<hierarchy/>"))
+        lab.nodes=Mock(side_effect=[[],[([900,800,1020,920],{})],[],[]])
+        lab.wait=Mock(return_value=([450,925,1000,1050],{}))
+        with self.assertRaisesRegex(RuntimeError,"only for an unresolved"):
+            lab.check_calendar_tooltip([900,800,1020,920],"Unknown","profile-date",manual=True)
+
+    def test_estimate_disclosure_is_cancelled_and_never_confirmed(self):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560",avd="hg-ui-test"))
+        lab.prepared=True
+        lab.uid="10090"
+        lab.run=Mock(return_value=b"hg-ui-test\nOK\n")
+        lab.shell=Mock(return_value="package:"+smoke.PKG+" uid:10090")
+        lab.nodes=Mock(return_value=[])
+        lab.wait=Mock()
+        lab.tap=Mock()
+        with contextlib.redirect_stdout(io.StringIO()):
+            lab.verify_manual_registration_cancel([900,800,1020,920])
+        self.assertEqual(lab.tap.call_args_list,[unittest.mock.call(lab.MANUAL_REGISTRATION),unittest.mock.call("Cancel|Отмена")])
+        self.assertIn(unittest.mock.call(lab.REGISTRATION_CONFIRM,enabled=True),lab.wait.call_args_list)
+        for table in ("iptables","ip6tables"):
+            self.assertIn(unittest.mock.call(table,"-C","OUTPUT","-m","owner","--uid-owner","10090","-j","REJECT"),lab.shell.call_args_list)
 
     @patch("smoke.time.sleep")
     def test_does_not_accept_missing_visible_message(self, delay):
@@ -283,7 +310,13 @@ class CalendarOverlayTest(unittest.TestCase):
             lab.check_calendar_tooltip([900,800,1020,920],"Official date","profile-date")
 
 
-class UniformV5GeometryTest(unittest.TestCase):
+class UniformV6GeometryTest(unittest.TestCase):
+    def test_brand_case_is_exact_under_case_insensitive_node_matcher(self):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        tree=ET.fromstring('<hierarchy>'+''.join('<node text="'+s+'" bounds="[1,1][10,10]"/>' for s in ("100Gram","100gram","100Gram Settings","100gram Settings","Настройки 100Gram","Настройки 100gram"))+'</hierarchy>')
+        self.assertEqual([n.get("text") for _,n in lab.nodes(lab.BRAND,tree)],["100Gram"])
+        self.assertEqual([n.get("text") for _,n in lab.nodes(lab.MOD_ENTRY,tree)],["100Gram Settings","Настройки 100Gram"])
+
     def synthetic_frame(self,art_size):
         import struct
         w,h=400,700
@@ -295,17 +328,20 @@ class UniformV5GeometryTest(unittest.TestCase):
                 pixels[k:k+4]=bytes(color+(255,))
         return struct.pack("<III",w,h,1)+pixels
 
-    def test_artwork_extent_matches_80dp_and_taller_card(self):
+    def test_artwork_extent_matches_compact_64dp_and_90dp_card(self):
         lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
-        lab.run=Mock(return_value=self.synthetic_frame(80))
+        lab.run=Mock(return_value=self.synthetic_frame(64))
         lab.shell=Mock(return_value="Physical density: 160")
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(lab.artwork_extent([10,200,390,328]),(80,80,128))
-            lab.run.return_value=self.synthetic_frame(50)
-            with self.assertRaisesRegex(RuntimeError,"not near 80dp"):
+            self.assertEqual(lab.artwork_extent([10,200,390,308]),(64,64,108))
+            with self.assertRaisesRegex(RuntimeError,"not near the compact 90dp"):
                 lab.artwork_extent([10,200,390,328])
+            for size in (50,80):
+                lab.run.return_value=self.synthetic_frame(size)
+                with self.assertRaisesRegex(RuntimeError,"not near 64dp"):
+                    lab.artwork_extent([10,200,390,308])
 
-    def test_profile_requires_v5_uniform_factory_card_and_base(self):
+    def test_profile_requires_uniform_factory_card_and_base(self):
         lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
         lab.viewport=(0,0,400,700)
         lab.wait=Mock(return_value=([10,270,330,330],{}))

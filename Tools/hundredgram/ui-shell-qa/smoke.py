@@ -478,7 +478,7 @@ class Lab:
     def wait_mod_entry(self):
         self.wait(self.MOD_ENTRY)
         check(not self.nodes(r"Interface and plugins|Интерфейс и плагины"),
-              "Settings 100gram row still exposes the removed description")
+              "Settings 100Gram row still exposes the removed description")
 
     def visit_hub(self):
         self.tap(self.TAB_NAMES[self.SETTINGS],bottom=True)
@@ -652,7 +652,8 @@ class Lab:
     FILE = r"Choose a file|Выбрать файл"
     CHATS, CONTACTS, SETTINGS, PROFILE = range(4)
     TAB_NAMES = (r"Chats|Чаты",r"Contacts|Контакты",r"Settings|Настройки",r"Profile|Профиль")
-    MOD_ENTRY = r"100gram Settings|Настройки 100gram"
+    BRAND = r"(?-i:100Gram)"
+    MOD_ENTRY = r"(?-i:100Gram Settings|Настройки 100Gram)"
     PLUGINS = r"Plugins|Плагины"
     APPEARANCE = r"Appearance|Внешний вид"
     FORBIDDEN = (r"(?s).*(?:ghost mode|режим призрака|\bspy\b|шпион|\bfilters\b|фильтры|"
@@ -713,7 +714,7 @@ class Lab:
 
     def hub(self, deep=False):
         self.wait(self.APPEARANCE)
-        self.wait(r"100gram")  # Hub branding stays distinct from the native settings row.
+        self.wait(self.BRAND)  # Exact case, distinct from the native settings row.
         version = re.search(r"(?m)^\s*versionName=(.+?)\s*$", self.shell("dumpsys","package",PKG))
         check(version, "Package manager did not report a real version")
         self.wait(r"(?:Version|Версия) "+re.escape(version[1]))
@@ -755,13 +756,13 @@ class Lab:
         def header(regex):
             return [(b,n) for b,n in self.nodes(regex,tree) if b[1] < self.viewport[3]*.20]
         check(not header(r"Telegram"),"Root Chats title still uses the old Telegram brand")
-        if header(r"100gram"):
-            print("PASS root Chats title 100gram",flush=True)
+        if header(self.BRAND):
+            print("PASS root Chats title 100Gram",flush=True)
         else:
             # Offline fixture deliberately blocks transport. A connection-state
             # title replaces branding; do not pretend this verifies online title.
             check(header(r"Waiting for network|Connecting(?:…|\.\.\.)?|Updating(?:…|\.\.\.)?|Ожидание сети|Соединение(?:…|\.\.\.)?|Обновление(?:…|\.\.\.)?"),
-                  "Root Chats title is neither 100gram nor a native connection status")
+                  "Root Chats title is neither exactly 100Gram nor a native connection status")
             print("Root Chats is showing native offline connection status; stable brand additionally source-tested",flush=True)
 
     def nav(self):
@@ -801,9 +802,9 @@ class Lab:
     def no_prelogin_entry(self):
         tree = self.screen()
         parents = {child:parent for parent in tree.iter() for child in parent}
-        for _,n in self.nodes(r"(?s).*(?:100gram|plugin(?:s| manager)?|плагин(?:ы|ов)?).*",tree):
+        for _,n in self.nodes(r"(?s).*(?:100Gram|plugin(?:s| manager)?|плагин(?:ы|ов)?).*",tree):
             while n is not None:
-                check(n.get("clickable") != "true", "Signed-out screen exposes a 100gram/plugin action")
+                check(n.get("clickable") != "true", "Signed-out screen exposes a 100Gram/plugin action")
                 n = parents.get(n)
 
     def onboarding(self):
@@ -822,6 +823,11 @@ class Lab:
         self.plugin_flow()
 
     CALENDAR = r"Registration date|Дата регистрации"
+    MANUAL_REGISTRATION = r"Try an external estimate|Попробовать внешнюю оценку"
+    REGISTRATION_DISCLOSURE = (r"(?s).*(?:The numeric ID of the selected profile will be sent to a third-party bot\s*\(@ayugrambot\)\.\s*This request is associated with your Telegram account\."
+                               r"|Числовой ID выбранного профиля будет передан стороннему боту\s*\(@ayugrambot\)\.\s*Запрос связан с вашим аккаунтом Telegram\.).*")
+    REGISTRATION_CONFIRM = r"Send ID to bot|Передать ID боту"
+    REGISTRATION_LOADING = r"Requesting an external estimate…|Запрашиваем внешнюю оценку…"
     @property
     def COPY_ID(self):
         return r"(?s).*(?:Copy Telegram ID:|Скопировать Telegram ID:)\s*"+str(getattr(self,"fixture_id",FIXTURE_ID))
@@ -869,9 +875,11 @@ class Lab:
         ah=(max(y for _,y in bounds)-min(y for _,y in bounds)+step)/scale
         card_height=(y1-y0)/scale
         print("Music card outer height %.1fdp; rendered art %.1fx%.1fdp"%(card_height,aw,ah),flush=True)
-        check(card_height>=108,"Music banner did not increase to at least 110dp card size")
+        # 90dp content plus the existing separate-card 6dp/12dp outer spacing.
+        # Default-font metadata fixture: deliberately reject the old 128dp outer banner.
+        check(100<=card_height<=118,"Music banner is not near the compact 90dp card size")
         if w/scale>=320:
-            check(72<=aw<=89 and 72<=ah<=89,"Regular-width music artwork is not near 80dp square")
+            check(59<=aw<=70 and 59<=ah<=70,"Regular-width music artwork is not near 64dp square")
         else:
             check(min(aw,ah)>=48,"Compact music artwork disappeared")
         return aw,ah,card_height
@@ -902,7 +910,7 @@ class Lab:
         print("PASS distinct music gradient sample",top,bottom,flush=True)
         return rect
 
-    def check_calendar_tooltip(self, rect, expected, shot):
+    def check_calendar_tooltip(self, rect, expected, shot, *, manual=False):
         # Final profile tooltip is an in-tree, accessible anchored overlay, not
         # a non-focusable external PopupWindow. Do not accept an announcement
         # alone: the visible message itself must be rendered and accessible.
@@ -914,6 +922,8 @@ class Lab:
         tree=self.screen()
         check(self.nodes(self.CALENDAR,tree), "Calendar overlay obscured the whole profile accessibility tree")
         check(not self.nodes(r"OK|ОК",tree),"Registration date uses a modal OK dialog instead of a contextual tooltip")
+        check(bool(self.nodes(self.MANUAL_REGISTRATION,tree)) == manual,
+              "External estimate action must appear only for an unresolved registration date")
         # The caret/card can be either above or below the icon and horizontally
         # clamped. Require an adjacent anchor, not a fullscreen message.
         w,h=self.viewport[2:]
@@ -930,6 +940,26 @@ class Lab:
         check(not self.nodes(expected,closed) and self.nodes(self.CALENDAR,closed),
               "Tapping contextual registration text did not dismiss it back to this profile")
         print("PASS calendar reveals and dismisses in-tree contextual registration message",flush=True)
+
+    def verify_manual_registration_cancel(self, rect):
+        # Never confirm a third-party query. Recheck the disposable, blocked app UID
+        # before exercising even the pre-request disclosure. No real user/bot traffic.
+        check(getattr(self,"prepared",False) and self.run("emu","avd","name").decode().splitlines()[0] == self.a.avd,
+              "Refusing estimate disclosure test outside the isolated AVD")
+        check(self.shell("pm","list","packages","-U",PKG) == "package:"+PKG+" uid:"+self.uid,
+              "Refusing estimate disclosure test for a changed package UID")
+        for table in ("iptables","ip6tables"):
+            self.shell(table,"-C","OUTPUT","-m","owner","--uid-owner",self.uid,"-j","REJECT")
+        check(not self.nodes(self.MANUAL_REGISTRATION), "External action visible before calendar tap")
+        self.shell("input","tap",str((rect[0]+rect[2])//2),str((rect[1]+rect[3])//2))
+        self.tap(self.MANUAL_REGISTRATION)
+        self.wait(self.REGISTRATION_DISCLOSURE)
+        self.wait(self.REGISTRATION_CONFIRM,enabled=True)  # Verify button presence, NEVER click it.
+        self.tap(r"Cancel|Отмена")
+        self.wait(self.CALENDAR,enabled=True)
+        check(not self.nodes(self.REGISTRATION_DISCLOSURE) and not self.nodes(self.REGISTRATION_LOADING),
+              "Cancel must close disclosure without starting an external estimate")
+        print("PASS external estimate requires explicit disclosed opt-in; cancelled without sending",flush=True)
 
     def profile(self, metadata=False, estimated=False):
         self.tap(self.TAB_NAMES[self.PROFILE],bottom=True)
@@ -972,7 +1002,11 @@ class Lab:
             calendar_rect,_=self.wait(self.CALENDAR,enabled=True)
         expected=registration_text if metadata else estimate_text if estimated else unknown_text
         shot="profile-date" if metadata else "profile-date-estimated" if estimated else "profile-date-unavailable"
-        self.check_calendar_tooltip(calendar_rect,expected,shot)
+        manual=not metadata and not estimated
+        self.check_calendar_tooltip(calendar_rect,expected,shot,manual=manual)
+        if manual:
+            calendar_rect,_=self.wait(self.CALENDAR,enabled=True)
+            self.verify_manual_registration_cancel(calendar_rect)
 
     def profile_metadata(self):
         self.seed_full_profile()
