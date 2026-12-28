@@ -72,9 +72,19 @@ public final class ManualLookupProbe {
         check(parse(json("EXACT", "01.04.2017"), json("INTERPOLATED", "01.05.2017")) == null);
         check(ManualRegistrationLookup.parseResults(Collections.nCopies(17, json("EXACT","01.04.2017")), NOW) == null);
         Test success = new Test();
+        // Merely binding/presenting the disclosure creates no request; only the real tap dispatcher starts it.
+        final int[] local = {0};
+        Runnable localHint = () -> local[0]++;
         check(success.mock.resolves == 0 && success.mock.queries == 0 && success.result.isEmpty());
-        success.start(); success.start();
-        check(success.mock.resolves == 1 && success.mock.queries == 0);
+        ManualRegistrationLookup.dispatchCalendarTap(false, false, false, success::start, localHint);
+        ManualRegistrationLookup.dispatchCalendarTap(false, true, false, success::start, localHint);
+        ManualRegistrationLookup.dispatchCalendarTap(true, false, false, success::start, localHint);
+        check(local[0] == 3 && success.mock.resolves == 0 && success.mock.queries == 0);
+        ManualRegistrationLookup.dispatchCalendarTap(true, true, false, success::start, localHint);
+        ManualRegistrationLookup.dispatchCalendarTap(true, true, true, success::start, localHint);
+        // Even a duplicate start at the transaction boundary is ignored.
+        success.start();
+        check(local[0] == 3 && success.mock.resolves == 1 && success.mock.queries == 0);
         success.resolved(); success.resolved();
         check(success.mock.queries == 1);
         check(success.mock.query.equals("regdate " + Long.MAX_VALUE));
@@ -105,7 +115,7 @@ public final class ManualLookupProbe {
         timeout.start(); timeout.resolved(); timeout.lookup.timeout();
         timeout.unavailable(); timeout.reply(json("EXACT","01.04.2017"));
         check(timeout.result.size() == 1 && timeout.mock.cancels == 1 && timeout.mock.queries == 1);
-        System.out.println("PASS bounded parser, no query before consent/resolve, one request, denial, cancel, account guard and timeout");
+        System.out.println("PASS labelled calendar tap, no bind/hidden-label/duplicate request, bounded parser, denial, cancel, account guard and timeout");
     }
 }
 """
@@ -125,13 +135,22 @@ class ManualRegistrationTest(unittest.TestCase):
         profile = (JAVA / "ui/ProfileActivity.java").read_text()
         action = profile.split("private void requestManualRegistration(", 1)[1].split(
             "private void startManualRegistration(", 1)[0]
-        self.assertIn("manualRegistrationAvailable()", action)
+        self.assertIn("externalRegistrationAvailable()", action)
         self.assertIn("registrationOwnerActive", action)
-        self.assertIn("hg_profile_registration_manual_disclosure", action)
-        self.assertIn(".setPositiveButton(", action)
-        self.assertIn(".setNegativeButton(", action)
+        self.assertIn("cell.isExternalActionAdvertised()", action)
+        self.assertIn("registrationLookup != null", action)
+        self.assertNotIn("showDialog(", action)
+        self.assertNotIn("registrationConfirmation", profile)
         self.assertEqual(profile.count("startManualRegistration(cell, peer, owner, account);"), 1)
-        self.assertIn("resolveRegistrationMonth() != null", action)
+        self.assertEqual(profile.count("ProfileActivity.this::requestManualRegistration"), 1)
+        eligibility = profile.split("private boolean externalRegistrationAvailable()", 1)[1].split(
+            "private void requestManualRegistration(", 1)[0]
+        self.assertIn("resolveRegistrationMonth() == null", eligibility)
+        self.assertNotIn("startManualRegistration(", eligibility)
+        self.assertNotIn("sendRequest(", eligibility)
+        self.assertEqual(profile.count("new TelegramRegistrationDateTransport(account)"), 1)
+        self.assertIn("cell.setRegistrationLookupRunning(true)", profile)
+        self.assertIn("previous.setRegistrationLookupRunning(false)", profile)
         self.assertIn("registrationLookup.start(peer)", profile)
         self.assertIn("cancelManualRegistration(null, false)", profile)
         self.assertIn("account == UserConfig.selectedAccount", profile)
@@ -141,8 +160,23 @@ class ManualRegistrationTest(unittest.TestCase):
         self.assertIn("registrationLookup.timeout()", profile)
         self.assertIn("hg_profile_registration_manual_source", profile)
         cell = (JAVA / "ui/Cells/ProfileIdentityCell.java").read_text()
-        self.assertIn("manualAvailable.getAsBoolean()", cell)
-        self.assertIn("this.onUnavailable.accept(this)", cell)
+        self.assertIn("externalAvailable.getAsBoolean()", cell)
+        tap = cell.split("calendar.setOnClickListener(v -> {", 1)[1].split("calendar.setFocusable", 1)[0]
+        self.assertIn("advertisedBeforeTap = isExternalActionAdvertised()", tap)
+        self.assertLess(tap.index("advertisedBeforeTap"), tap.index("refreshRegistrationAction()"))
+        self.assertIn("dispatchCalendarTap(advertisedBeforeTap, isExternalActionAdvertised(), lookupRunning,", tap)
+        self.assertIn("this.onUnavailable.accept(this)", tap)
+        self.assertEqual(cell.count("this.onUnavailable.accept(this)"), 1)
+        bind = cell.split("public void bind(long id)", 1)[1].split("public boolean isExternalActionAdvertised()", 1)[0]
+        self.assertIn("refreshRegistrationAction()", bind)
+        self.assertNotIn("onUnavailable.accept", bind)
+        self.assertNotIn("dispatchCalendarTap", bind)
+        self.assertIn("externalNotice.setText(getString(R.string.hg_profile_registration_manual_notice))", cell)
+        self.assertIn("externalNotice.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES)", cell)
+        self.assertIn("R.string.hg_profile_registration_manual_calendar", cell)
+        self.assertIn("externalNotice.getLocalVisibleRect(visible)", cell)
+        self.assertIn("visible.height() == externalNotice.getHeight()", cell)
+        self.assertIn("calendar.setEnabled(!running)", cell)
         self.assertIn("onDetach.accept(this)", cell)
         self.assertNotIn("sendRequest(", cell)
         transport = (HG / "TelegramRegistrationDateTransport.java").read_text()
@@ -170,13 +204,15 @@ class ManualRegistrationTest(unittest.TestCase):
         for bucket in ("values", "values-ru"):
             path = ROOT / "TMessagesProj/src/main/res" / bucket / "hundredgram_profile.xml"
             strings = {n.attrib["name"]: n.text for n in ET.parse(path).getroot()}
-            for suffix in ("manual", "manual_title", "manual_disclosure", "manual_confirm",
-                           "manual_loading", "manual_unavailable", "manual_source"):
+            for suffix in ("manual_notice", "manual_calendar", "manual_loading", "manual_unavailable", "manual_source"):
                 self.assertTrue(strings["hg_profile_registration_" + suffix])
-            disclosure = strings["hg_profile_registration_manual_disclosure"]
-            self.assertIn("@ayugrambot", disclosure)
-            self.assertIn("ID", disclosure)
-            self.assertIn("account" if bucket == "values" else "аккаунтом", disclosure)
+            for role in ("manual_notice", "manual_calendar"):
+                disclosure = strings["hg_profile_registration_" + role]
+                self.assertIn("@ayugrambot", disclosure)
+                self.assertIn("ID", disclosure)
+                self.assertIn("account" if bucket == "values" else "аккаунт", disclosure)
+                self.assertIn("third-party" if bucket == "values" else "сторонн", disclosure)
+            self.assertNotIn("hg_profile_registration_manual_confirm", strings)
             self.assertIn("@ayugrambot", strings["hg_profile_registration_manual_source"])
 
 if __name__ == "__main__":

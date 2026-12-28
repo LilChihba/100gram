@@ -5,6 +5,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -19,6 +20,7 @@ import android.widget.TextView;
 
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.hundredgram.ManualRegistrationLookup;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.function.BooleanSupplier;
@@ -29,23 +31,26 @@ import java.util.function.Supplier;
 public final class ProfileIdentityCell extends LinearLayout {
     private final Theme.ResourcesProvider colors;
     private final LinearLayout copy;
-    private final TextView number, caption;
+    private final TextView number, caption, externalNotice;
     private final ImageButton calendar;
     private int primary, secondary, selector;
     private boolean colorsSet;
     private long boundId;
     private ProfileRegistrationHint registrationHint;
     private Runnable onHintClosed;
+    private final BooleanSupplier externalAvailable;
     private final Consumer<ProfileIdentityCell> onUnavailable;
+    private boolean lookupRunning;
     private final Consumer<ProfileIdentityCell> onDetach;
     private final Runnable hideRegistrationHint = this::closeRegistrationHintByUser;
 
     public ProfileIdentityCell(Context context, Theme.ResourcesProvider colors, Runnable onCopy, Supplier<CharSequence> onCalendar,
-                               Supplier<FrameLayout> hintHost, BooleanSupplier manualAvailable,
+                               Supplier<FrameLayout> hintHost, BooleanSupplier externalAvailable,
                                Consumer<ProfileIdentityCell> onUnavailable,
                                Consumer<ProfileIdentityCell> onDetach) {
         super(context);
         this.colors = colors;
+        this.externalAvailable = externalAvailable;
         this.onUnavailable = onUnavailable;
         this.onDetach = onDetach;
         final boolean rtl = LocaleController.isRTL;
@@ -68,16 +73,35 @@ public final class ProfileIdentityCell extends LinearLayout {
         copy.addView(number);
         copy.addView(caption);
 
+        // A visible disclosure belongs outside the ID-copy hit area. It may wrap at large font sizes
+        // without pushing the calendar out of the shared fixed trailing slot.
+        LinearLayout column = new LinearLayout(context);
+        column.setOrientation(VERTICAL);
+        column.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        column.addView(copy, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        externalNotice = new TextView(context);
+        externalNotice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        externalNotice.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        externalNotice.setText(getString(R.string.hg_profile_registration_manual_notice));
+        externalNotice.setPadding(dp(18), 0, dp(8), dp(8));
+        if (rtl) externalNotice.setPadding(dp(8), 0, dp(18), dp(8));
+        externalNotice.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES); // Read the visible notice independently; calendar has full action disclosure.
+        externalNotice.setVisibility(GONE);
+        column.addView(externalNotice, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
         calendar = new ImageButton(context);
         calendar.setScaleType(ImageView.ScaleType.CENTER);
         calendar.setImageResource(R.drawable.msg_calendar);
         calendar.setContentDescription(getString(R.string.hg_profile_registration));
         calendar.setOnClickListener(v -> {
-            closeRegistrationHintByUser();
-            boolean manual = manualAvailable.getAsBoolean();
-            showRegistrationHint(onCalendar.get(), hintHost.get(),
-                    manual ? getString(R.string.hg_profile_registration_manual) : null,
-                    manual ? () -> this.onUnavailable.accept(this) : null, null);
+            // Never disclose an ID from a click whose external-action label was not already visible.
+            boolean advertisedBeforeTap = isExternalActionAdvertised();
+            refreshRegistrationAction();
+            ManualRegistrationLookup.dispatchCalendarTap(advertisedBeforeTap, isExternalActionAdvertised(), lookupRunning,
+                    () -> this.onUnavailable.accept(this), () -> {
+                        closeRegistrationHintByUser();
+                        showRegistrationHint(onCalendar.get(), hintHost.get(), null, null, null);
+                    });
         });
         calendar.setFocusable(true);
         LayoutParams cp = new LayoutParams(0, -2, 1f);
@@ -85,9 +109,9 @@ public final class ProfileIdentityCell extends LinearLayout {
         LayoutParams cal = new LayoutParams(dp(TextDetailCell.TRAILING_ACTION_SIZE_DP), dp(TextDetailCell.TRAILING_ACTION_SIZE_DP));
         if (rtl) cal.leftMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP);
         else cal.rightMargin = dp(TextDetailCell.TRAILING_ACTION_END_INSET_DP);
-        if (!rtl) addView(copy, cp);
+        if (!rtl) addView(column, cp);
         addView(calendar, cal);
-        if (rtl) addView(copy, cp);
+        if (rtl) addView(column, cp);
         updateColors();
     }
 
@@ -110,6 +134,38 @@ public final class ProfileIdentityCell extends LinearLayout {
         String value = Long.toString(id); // Keep the full 64-bit ID, without separators.
         number.setText(value);
         copy.setContentDescription(getString(R.string.hg_profile_copy_id) + ": " + value);
+        refreshRegistrationAction();
+    }
+
+    /** Local eligibility only: binding or attachment cannot start a request. */
+    private void refreshRegistrationAction() {
+        boolean external = boundId > 0 && externalAvailable.getAsBoolean();
+        int visibility = external ? VISIBLE : GONE;
+        if (externalNotice.getVisibility() != visibility) {
+            externalNotice.setVisibility(visibility);
+            calendar.setContentDescription(getString(external ?
+                    R.string.hg_profile_registration_manual_calendar : R.string.hg_profile_registration));
+        }
+    }
+
+    public boolean isExternalActionAdvertised() {
+        if (lookupRunning || !isBoundTo(boundId) || !externalNotice.isShown()) return false;
+        Rect visible = new Rect();
+        // A partially clipped disclosure cannot authorize a direct transfer, even if the icon is visible.
+        return externalNotice.getVisibility() == VISIBLE && externalNotice.getWidth() > 0
+                && externalNotice.getHeight() > 0 && externalNotice.getLocalVisibleRect(visible)
+                && visible.width() == externalNotice.getWidth() && visible.height() == externalNotice.getHeight();
+    }
+
+    public void setRegistrationLookupRunning(boolean running) {
+        lookupRunning = running;
+        calendar.setEnabled(!running);
+        refreshRegistrationAction();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        refreshRegistrationAction();
     }
 
     /** Anchored in the existing profile hierarchy: no separate window/token or hidden accessibility root. */
@@ -174,7 +230,7 @@ public final class ProfileIdentityCell extends LinearLayout {
         if (colorsSet && primary == p && secondary == s && selector == r) return;
         colorsSet = true;
         primary = p; secondary = s; selector = r;
-        number.setTextColor(p); caption.setTextColor(s); calendar.setColorFilter(s);
+        number.setTextColor(p); caption.setTextColor(s); externalNotice.setTextColor(s); calendar.setColorFilter(s);
         copy.setBackground(Theme.createSelectorDrawable(r, 2));
         calendar.setBackground(Theme.createSelectorDrawable(r, 1));
         calendar.setPadding(0, 0, 0, 0);
