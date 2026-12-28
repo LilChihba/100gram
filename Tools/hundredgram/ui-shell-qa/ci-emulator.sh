@@ -20,6 +20,11 @@ name=
 stop_avd() {
   if [[ -n "$emu_pid" ]]; then
     kill "$emu_pid" 2>/dev/null || true
+    for _ in {1..20}; do
+      kill -0 "$emu_pid" 2>/dev/null || break
+      sleep .25
+    done
+    if kill -0 "$emu_pid" 2>/dev/null; then kill -KILL "$emu_pid" 2>/dev/null || true; fi
     wait "$emu_pid" 2>/dev/null || true
     emu_pid=
   fi
@@ -27,20 +32,27 @@ stop_avd() {
     avdmanager delete avd --name "$name" >/dev/null || return 90
     name=
   fi
+  # Only the exact lab serial; do not touch any other device or ADB server.
+  for _ in {1..25}; do
+    adb devices | grep -Eq "^$ANDROID_SERIAL[[:space:]]" || return 0
+    sleep .4
+  done
+  echo "Disposable AVD serial did not disconnect"
+  return 90
 }
 trap stop_avd EXIT
 
 # Every scenario gets its own process + disk. Keep the one exact build, never cache
-# or upload its APK. A second attempt is allowed solely after a host SIGSEGV.
+# or upload its APK. Retry only when an ADB transport failure is established.
 apk_sha=$(sha256sum "$HG_LAB_APK")
 start_avd() {
   local scenario=$1 attempt=$2
-  if adb -s "$ANDROID_SERIAL" get-state 2>/dev/null; then
+  if adb devices | grep -Eq "^$ANDROID_SERIAL[[:space:]]"; then
     echo 'Refusing existing target'; return 90
   fi
   name="hg-ui-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$scenario-$attempt"
   echo no | avdmanager create avd --name "$name" --package 'system-images;android-33;default;x86_64' --device 'pixel_2' || return 90
-  "$emu" -avd "$name" -port 5560 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/hg-qemu-$scenario-$attempt.log" 2>&1 &
+  "$emu" -avd "$name" -port 5560 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 3072 -cores 2 > "$RUNNER_TEMP/hg-qemu-$scenario-$attempt.log" 2>&1 &
   emu_pid=$!
   timeout 240 adb -s "$ANDROID_SERIAL" wait-for-device || return 86
   for i in {1..100}; do
@@ -48,7 +60,10 @@ start_avd() {
     [[ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')" != 1 ]] || break
     sleep 2
   done
-  [[ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] || return 86
+  if [[ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')" != 1 ]]; then
+    [[ "$(timeout 8 adb -s "$ANDROID_SERIAL" get-state 2>/dev/null)" == device ]] && return 1
+    return 86
+  fi
   [[ "$(adb -s "$ANDROID_SERIAL" emu avd name | head -1 | tr -d '\r')" == "$name" ]] || return 90
 }
 
@@ -63,21 +78,40 @@ run_stage() {
       python3 Tools/hundredgram/ui-shell-qa/smoke.py --stage "$stage" --serial "$ANDROID_SERIAL" --avd "$name" --apk "$HG_LAB_APK" --out "$RUNNER_TEMP/hg-ui" || rc=$?
     fi
     qrc=0
+    if [[ $rc -eq 86 ]]; then
+      # Python only returns 86 after explicit adb transport errors or a timed-out
+      # command followed by confirmed unreachability. Boot wait may also lose transport.
+      # Give adb a bounded chance to respond to diagnose transient loss, but never
+      # resume an interrupted UI action or reuse this AVD/container state.
+      if [[ "$(timeout 8 adb -s "$ANDROID_SERIAL" get-state 2>/dev/null)" == device ]]; then
+        echo "ADB returned after an explicit transport interruption ($stage attempt $attempt)."
+      else
+        echo "ADB transport unavailable ($stage attempt $attempt)."
+        sleep 2
+      fi
+    fi
     if [[ -n "$emu_pid" ]] && ! kill -0 "$emu_pid" 2>/dev/null; then
       wait "$emu_pid" || qrc=$?
       emu_pid=
     fi
     stop_avd || return 90
-    if [[ $rc -eq 86 && $qrc -eq 139 && $attempt -eq 1 ]]; then
-      echo "HOST emulator SIGSEGV interrupted $stage; retrying exact APK on a newly-created disposable AVD."
+    if [[ $rc -eq 86 && $attempt -eq 1 ]]; then
+      echo "Transport interrupted $stage; host launch-process status $qrc (0 also includes still alive). Retrying exact APK once on a newly-created AVD."
       continue
     fi
     return "$rc"
   done
 }
 
+# A one-time recheck may reuse previously passed results only on exact unchanged
+# product sources, as validated by the workflow. All future builds run all stages.
+case "${HG_UI_SUITE:-all}" in
+  all) stages=(entry manager navigation light dark accent large-ru rtl-ar profile-empty profile-metadata) ;;
+  v3-recheck) stages=(profile-metadata dark navigation light accent large-ru) ;;
+  *) echo "Invalid scenario selection"; exit 90 ;;
+esac
 failed=()
-for stage in entry manager navigation light dark accent large-ru rtl-ar profile-empty profile-metadata; do
+for stage in "${stages[@]}"; do
   rc=0
   run_stage "$stage" || rc=$?
   if [[ $rc -eq 90 ]]; then

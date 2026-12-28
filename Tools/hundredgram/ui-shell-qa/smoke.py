@@ -83,8 +83,22 @@ class Lab:
         self.adb = ["adb", "-s", a.serial]
         self.dump_number = 0
 
+    @staticmethod
+    def transport_message(message):
+        return re.search(r"device (?:[^\n]* )?(?:offline|not found)|no devices/emulators found|error: closed|transport error",
+                         message, re.I) is not None
+
     def run(self, *args, timeout=30):
-        return sp.check_output(self.adb + list(args), timeout=timeout)
+        try:
+            return sp.check_output(self.adb + list(args), stderr=sp.PIPE, timeout=timeout)
+        except sp.CalledProcessError as err:
+            if self.transport_message((err.stderr or b"").decode(errors="replace")):
+                raise TransportError("ADB directly reported loss of the isolated device") from err
+            raise
+        except sp.TimeoutExpired as err:
+            if not self.device_reachable():
+                raise TransportError("ADB timed out and isolated device is unreachable") from err
+            raise
 
     def shell(self, *args):
         return self.run("shell", *args).decode().strip()
@@ -95,8 +109,13 @@ class Lab:
         for attempt in range(5):
             self.dump_number += 1
             path = "/data/local/tmp/hg-qa-ui-%d.xml" % self.dump_number
-            dump = sp.run(self.adb+["shell","uiautomator","dump",path],
-                          stdout=sp.PIPE, stderr=sp.STDOUT, timeout=30)
+            try:
+                dump = sp.run(self.adb+["shell","uiautomator","dump",path],
+                              stdout=sp.PIPE, stderr=sp.STDOUT, timeout=30)
+            except sp.TimeoutExpired as err:
+                if not self.device_reachable():
+                    raise TransportError("UIAutomator timed out and isolated device is unreachable") from err
+                raise
             message = dump.stdout.decode(errors="replace").lower()
             if "null root node" in message:
                 if attempt < 4:
@@ -105,9 +124,10 @@ class Lab:
                 break
             if dump.returncode == 0 and "dumped to:" in message:
                 return ET.fromstring(self.run("exec-out","cat",path))
-            # Do not retry malformed XML, transport errors or failed element assertions.
+            # Never rerun a failed hierarchy in-place. Only a positive transport
+            # report permits the host to restart this specific disposable scenario.
             err = RuntimeError("Unexpected UIAutomator response, exit %s" % dump.returncode)
-            if dump.returncode != 0 and not self.device_reachable():
+            if dump.returncode != 0 and self.transport_message(message):
                 raise TransportError("UIAutomator lost the isolated emulator") from err
             raise err
         # Expose only booleans. Never print dumps, crash logs, identifiers or preference data.
@@ -122,7 +142,8 @@ class Lab:
 
     def device_reachable(self):
         try:
-            return self.run("get-state", timeout=8).strip() == b"device"
+            state = sp.run(self.adb+["get-state"], stdout=sp.PIPE, stderr=sp.PIPE, timeout=8)
+            return state.returncode == 0 and state.stdout.strip() == b"device"
         except (sp.SubprocessError, OSError):
             return False
 
@@ -137,6 +158,11 @@ class Lab:
                 if len(pts) == 4 and pts[0] < pts[2] and pts[1] < pts[3]:
                     found.append((pts, n))
         return found
+
+    def clickable_bounds(self, regex, root):
+        return sorted({tuple(bounds) for bounds,n in self.nodes(regex,root)
+                       if n.get("clickable")=="true" and n.get("enabled")=="true" and n.get("package")==PKG},
+                      key=lambda b:(b[1],b[0]))
 
     def wait(self, regex, seconds=17, bottom=False, enabled=False):
         until = time.monotonic() + seconds
@@ -217,6 +243,11 @@ class Lab:
             self.shell(table,"-C",*rule)
         self.shell("input","keyevent","KEYCODE_WAKEUP")
         self.shell("wm","dismiss-keyguard")
+        # Prevent unattended AVD suspend and long framework animations during UIAutomator.
+        self.shell("svc","power","stayon","true")
+        self.shell("settings","put","system","screen_off_timeout","2147483647")
+        for scale in ("window_animation_scale","transition_animation_scale","animator_duration_scale"):
+            self.shell("settings","put","global",scale,"0")
         size = re.findall(r"(\d+)x(\d+)", self.shell("wm","size"))[-1]
         self.viewport = 0,0,int(size[0]),int(size[1])
         self.a.out.mkdir(parents=True,exist_ok=True)
@@ -505,10 +536,15 @@ class Lab:
         check(version, "Package manager did not report a real version")
         self.wait(r"(?:Version|Версия) "+re.escape(version[1]))
         tree = self.screen()
-        plugins = self.nodes(self.PLUGINS,tree)
-        appearance = self.nodes(self.APPEARANCE,tree)
-        check(len(plugins)==1 and len(appearance)==1 and plugins[0][0][1] < appearance[0][0][1],
-              "Hub must have exactly the Plugins and Appearance rows in order")
+        # A noncompressed UIAutomator tree may include a non-actionable
+        # child TextView as well as the actual clickable row container.
+        plugins = self.clickable_bounds(self.PLUGINS,tree)
+        appearance = self.clickable_bounds(self.APPEARANCE,tree)
+        check(len(plugins)==1 and len(appearance)==1 and plugins[0][1] < appearance[0][1],
+              "Hub must have exactly the Plugins and Appearance actionable rows in order")
+        actionable = self.clickable_bounds(r"(?s).+",tree)
+        check(not [r for r in actionable if r[1] >= plugins[0][1] and r not in plugins+appearance],
+              "Unexpected additional actionable hub row")
         check(not self.nodes(self.FORBIDDEN,tree), "Legacy hub links/categories are still exposed")
         if deep:
             # Search the small hub for any legacy section hidden below the fold.
@@ -620,9 +656,9 @@ class Lab:
     def isolated_setup(self, setup, **kwargs):
         try:
             setup(**kwargs)
+        except TransportError:
+            raise
         except (RuntimeError, ET.ParseError, sp.SubprocessError) as err:
-            if isinstance(err,sp.SubprocessError) and not self.device_reachable():
-                raise TransportError("ADB interrupted during isolated setup") from err
             raise IsolationError(str(err)) from err
 
     def run_tests(self):
@@ -649,8 +685,6 @@ class Lab:
             except TransportError:
                 raise
             except (RuntimeError, ET.ParseError, sp.SubprocessError) as err:
-                if isinstance(err,sp.SubprocessError) and not self.device_reachable():
-                    raise TransportError("ADB lost the isolated emulator") from err
                 failures.append(label)
                 print("FAIL isolated scenario:",label,type(err).__name__,str(err),flush=True)
                 # Capture only inside this app on the synthetic AVD (e.g. skip an open system picker).
@@ -676,10 +710,3 @@ if __name__ == "__main__":
     except IsolationError as err:
         print("FATAL_ISOLATION_SETUP:", err, file=sys.stderr)
         sys.exit(90)
-    except sp.SubprocessError:
-        # Prepare/fresh may fail only on transport. Do not retry failed assertions
-        # or successful adb commands that reveal an isolation violation.
-        if not lab.device_reachable():
-            print("EMULATOR_TRANSPORT_LOST: ADB command interrupted", file=sys.stderr)
-            sys.exit(86)
-        raise
