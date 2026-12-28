@@ -32,7 +32,10 @@ public class Probe {
     static void expect(boolean a){if(!a)throw new AssertionError();}
     static int c(int k){return HundredGramChatPalette.color(true,null,k);}
     static int g(int k){return HundredGramGraphitePalette.color(null,k);}
-    static void fallback(int k){expect(g(k)==k);}
+    static int p(boolean regular, boolean colored, ResourcesProvider provider, int key){
+        return HundredGramGraphitePalette.profileColor(regular,colored,provider,key);
+    }
+    static void fallback(int k){expect(g(k)==k);expect(p(true,false,null,k)==k);}
     public static void main(String[] args) {
         expect(c(1)==1); fallback(key_windowBackgroundGray);
         for(ThemeInfo info:new ThemeInfo[]{night,darkBlue}){
@@ -42,6 +45,15 @@ public class Probe {
             expect(g(key_windowBackgroundWhite)==0xff232323 && g(key_windowBackgroundWhiteBlackText)==0xfff4f4f4);
             expect(g(key_windowBackgroundWhiteGrayText2)==0xffcecece && g(key_divider)==0xff383838);
             expect(g(55)==55); // unrelated bubble / message / wallpaper key
+            expect(p(true,false,null,key_windowBackgroundGray)==0xff101010);
+            expect(p(true,false,null,key_actionBarDefault)==0xff101010);
+            expect(p(true,false,null,key_windowBackgroundWhite)==0xff181818);
+            expect(p(true,false,null,key_windowBackgroundWhiteBlackText)==0xfff4f4f4);
+            expect(p(true,false,null,key_divider)==0xff383838);
+            expect(p(true,true,null,key_windowBackgroundWhite)==key_windowBackgroundWhite); // colored peer
+            expect(p(false,false,null,key_windowBackgroundGray)==key_windowBackgroundGray); // non-user
+            expect(p(true,false,k->999,key_windowBackgroundWhite)==999); // custom provider
+            expect(p(true,false,null,55)==55);
             ResourcesProvider custom=k->999, local=HundredGramGraphitePalette.settings(null);
             expect(HundredGramGraphitePalette.settings(custom)==custom);
             expect(HundredGramGraphitePalette.color(custom,key_windowBackgroundGray)==999);
@@ -79,3 +91,27 @@ print("Chat palette: stock Night/Dark Blue only; custom/light/other fragment, wa
 assert contrast(0xf4f4f4,0x232323)>=4.5 and contrast(0xcecece,0x181818)>=4.5
 assert contrast(0xcecece,0x232323)>=4.5
 print("Settings/profile graphite: contrast safe; wallpaper, remote and accent overrides and delegated providers preserved.")
+
+# The production callback, not just its Theme helper, must use the scoped palette
+# for a rounded section. Section grouping and per-peer gradient draw stay native.
+profile = (root / "ProfileActivity.java").read_text()
+recycler = (root / "Components/RecyclerListView.java").read_text()
+draw = profile.split("private void drawBackdropCard(", 1)[1].split("private class TopView", 1)[0]
+assert "RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius," in draw
+assert "alpha * (1f - colored), getResourceProvider());" in draw
+assert "backdrop.drawSection(canvas, rect, topRadius, bottomRadius, alpha * colored" in draw
+assert "listView.setSectionsBackgroundDrawer" in profile
+assert "drawBackdropCard(canvas, listView, rect, topRadius, bottomRadius, alpha)" in profile
+assert "resourcesProvider != null || !isHundredGramUserProfile() ? resourcesProvider : profileSurfaceColors" in profile
+assert "peerColor != null || getBackdropProgress() > 0f" in profile
+assert "userId != 0 && chatId == 0 && !isTopic && !isBot && !isSettings()" in profile
+assert "infoStartRow = rowCount;" in profile and "infoEndRow = rowCount - 1;" in profile
+info = profile.split("infoStartRow = rowCount;", 1)[1].split("infoEndRow = rowCount - 1;", 1)[0]
+for row in ("phoneRow", "userInfoRow", "usernameRow", "identityRow", "birthdayRow"):
+    assert row + " = rowCount++" in info
+assert "musicBannerRow = rowCount++" not in info
+draw_bg = recycler.split("public static void drawBackgroundRect(", 1)[1].split("public void drawBackgroundRect(", 1)[0]
+assert "Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)" in draw_bg
+assert "canvas.drawRoundRect" in draw_bg and "sectionBackgroundPath.addRoundRect" in draw_bg
+assert contrast(0xf4f4f4,0x181818)>=4.5 and contrast(0xcecece,0x181818)>=4.5
+print("Profile info card: actual rounded draw callback bound to scoped provider, #101010/#181818; native rows and gradient/clipping retained.")

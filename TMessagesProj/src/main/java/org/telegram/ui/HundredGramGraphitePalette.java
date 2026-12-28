@@ -9,6 +9,8 @@ public final class HundredGramGraphitePalette {
 
     public static final int SURFACE = HundredGramChatPalette.SURFACE;
     public static final int CARD = HundredGramChatPalette.PILL;
+    static final int PROFILE_SURFACE = 0xFF101010;
+    static final int PROFILE_CARD = 0xFF181818;
     public static final int INK = 0xFFF4F4F4;
     public static final int SOFT = 0xFFCECECE;
     public static final int LINE = 0xFF383838;
@@ -31,6 +33,18 @@ public final class HundredGramGraphitePalette {
             if (key == Theme.key_listSelector || key == Theme.key_actionBarDefaultSelector) return PRESS;
         }
         return Theme.getColor(key, override);
+    }
+
+    /** Profile uses a slightly darker two-tone surface. A peer gradient, custom
+     * provider or any non-stock theme must keep the original native palette. */
+    static int profileColor(boolean ordinaryUser, boolean coloredPeer,
+                            Theme.ResourcesProvider override, int key) {
+        if (!ordinaryUser || coloredPeer || !applies(override)) {
+            return Theme.getColor(key, override);
+        }
+        if (key == Theme.key_windowBackgroundGray || key == Theme.key_actionBarDefault) return PROFILE_SURFACE;
+        if (key == Theme.key_windowBackgroundWhite) return PROFILE_CARD;
+        return color(override, key);
     }
 
     // This provider lives only in the calling screen; global and per-chat providers keep precedence.
