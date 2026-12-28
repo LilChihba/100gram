@@ -93,7 +93,7 @@ class RelaunchTest(unittest.TestCase):
 class IndependentStagesTest(unittest.TestCase):
     def lab(self):
         lab = smoke.Lab(argparse.Namespace(serial="emulator-5560"))
-        for method in ("prepare","fresh","capture","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata","profile_estimate","peer_profile","peer_profile_rtl"):
+        for method in ("prepare","fresh","capture","start","wait","prepare_component_probe","component_probe","onboarding","plugins","nav","light","dark","custom","russian","arabic","profile","profile_metadata","profile_estimate","peer_profile","peer_profile_rtl"):
             setattr(lab,method,Mock())
         return lab
 
@@ -105,7 +105,20 @@ class IndependentStagesTest(unittest.TestCase):
         self.assertEqual(lab.fresh.call_count,13)
         lab.arabic.assert_called_once()
         lab.profile_metadata.assert_called_once()
+        lab.component_probe.assert_called_once()
         lab.capture.assert_called_once_with("diagnostic-manager")
+
+    def test_reachable_start_timeout_fails_only_that_scenario(self):
+        lab=self.lab()
+        def start():
+            if lab.start.call_count==1:
+                raise sp.TimeoutExpired("synthetic start command",30)
+        lab.start.side_effect=start
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError,"Failed isolated UI scenarios: entry"):
+            lab.run_tests()
+        lab.onboarding.assert_not_called()
+        lab.plugins.assert_called_once()
+        lab.component_probe.assert_called_once()
 
     def test_failed_reset_or_firewall_check_stops_all_work(self):
         lab = self.lab()
@@ -260,6 +273,14 @@ class MetadataFixtureTest(unittest.TestCase):
 
 
 class V7AlignmentAndTintTest(unittest.TestCase):
+    def test_icon_only_calendar_shares_row_without_caption_gap(self):
+        smoke.Lab.check_icon_only_calendar_layout([0,40,340,90],[340,41,388,89])
+        smoke.Lab.check_icon_only_calendar_layout([60,40,400,90],[12,41,60,89],rtl=True)
+        with self.assertRaises(RuntimeError):
+            smoke.Lab.check_icon_only_calendar_layout([0,40,210,90],[340,41,388,89])
+        with self.assertRaises(RuntimeError):
+            smoke.Lab.check_icon_only_calendar_layout([0,40,340,90],[340,95,388,143])
+
     def test_action_bounds_equal_both_directions(self):
         for rtl,qr,calendar in (
             (False,[340,100,388,148],[340,156,388,204]),
@@ -313,11 +334,52 @@ class V7AlignmentAndTintTest(unittest.TestCase):
         lab.fresh(signed=True,dark=True,language="ar",large=True,bootstrap=True)
         self.assertTrue(lab.bootstrap_cache)
         self.assertEqual(lab.fixture_language,"ar")
-        lab.start.assert_called_once_with()
+        lab.start.assert_not_called()  # Launch belongs to scenario, not isolation reset.
         lab.fixture_settings.assert_called_once_with("en",False)
         lab.seed_local_view.assert_not_called()
         for table in ("iptables","ip6tables"):
             self.assertIn(unittest.mock.call(table,"-C","OUTPUT","-m","owner","--uid-owner",lab.uid,"-j","REJECT"),lab.shell.call_args_list)
+
+class InstrumentationGuardTest(unittest.TestCase):
+    def test_probe_install_requires_fresh_target_and_blocks_both_uids(self):
+        qa=Mock()
+        qa.is_file.return_value=True
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560",avd="hg-ui-probe",probe_apk=qa))
+        lab.prepared=True
+        lab.uid="10234"
+        installed=[]
+        def shell(*args):
+            if args[:4]==("pm","list","packages","-U"):
+                pid=args[4]
+                return "package:"+pid+" uid:"+("10234" if pid==smoke.PKG else "10235")
+            if args[:3]==("pm","list","packages"):
+                return "" if not installed else "package:"+smoke.PROBE_PKG
+            if args[:2]==("pm","clear"):
+                return "Success"
+            return ""
+        def run(*args,**kwargs):
+            if args==("emu","avd","name"):
+                return b"hg-ui-probe\nOK"
+            if args[0]=="install":
+                installed.append(True)
+            return b""
+        lab.shell=Mock(side_effect=shell)
+        lab.run=Mock(side_effect=run)
+        lab.prepare_component_probe()
+        self.assertTrue(lab.probe_prepared)
+        self.assertEqual(installed,[True])
+        self.assertIn(unittest.mock.call("pm","clear","--user","0",smoke.PKG),lab.shell.call_args_list)
+        for table in ("iptables","ip6tables"):
+            for op,uid in (("-I","10235"),("-C","10235"),("-C","10234")):
+                self.assertIn(unittest.mock.call(table,op,"OUTPUT","-m","owner","--uid-owner",uid,"-j","REJECT"),lab.shell.call_args_list)
+
+    def test_instrumentation_failure_not_masked_by_shell_success(self):
+        lab=smoke.Lab(argparse.Namespace(serial="emulator-5560"))
+        lab.probe_prepared=True
+        lab.run=Mock(return_value=b"INSTRUMENTATION_RESULT: hg_probe=FAIL\nINSTRUMENTATION_CODE: 0\n")
+        with self.assertRaisesRegex(RuntimeError,"Actual native component instrumentation failed"):
+            lab.component_probe()
+        lab.run.assert_called_once_with("shell","am","instrument","-w","-r",smoke.PROBE_NAME,timeout=140)
 
 class CalendarOverlayTest(unittest.TestCase):
     @patch("smoke.time.sleep")
@@ -343,12 +405,13 @@ class CalendarOverlayTest(unittest.TestCase):
         lab.capture=Mock()
         lab.tap=Mock()
         lab.wait=Mock(side_effect=[([900,800,1020,920],{"clickable":"true"}),
-                                   ([100,920,900,1000],{"text":"Calendar: third-party bot @ayugrambot. Sends ID from your account."})])
+                                   ([0,800,900,920],{"clickable":"true"})])
+        lab.screen=Mock(return_value=ET.fromstring('<hierarchy><node content-desc="Registration via @ayugrambot"/><node text="Telegram ID"/></hierarchy>'))
         lab.nodes=Mock(return_value=[])
         with contextlib.redirect_stdout(io.StringIO()):
             lab.verify_unknown_registration_disclosure()
         self.assertEqual(lab.wait.call_args_list,[unittest.mock.call(lab.UNKNOWN_CALENDAR,enabled=True),
-                                                  unittest.mock.call(lab.UNKNOWN_DISCLOSURE)])
+                                                  unittest.mock.call(lab.COPY_ID,enabled=True)])
         lab.tap.assert_not_called()
         lab.shell.assert_not_called()
         lab.capture.assert_called_once_with("profile-date-unavailable")

@@ -53,6 +53,9 @@ jobs:
           for tool in platforms\;android-36 build-tools\;36.0.0 cmake\;3.22.1 ndk\;27.2.12479018; do
             sdkmanager --install "$tool"
           done
+      - name: Compile independent framework component probe (unsigned)
+        shell: bash
+        run: bash Tools/hundredgram/ui-shell-qa/build-component-probe.sh --compile
       - name: Build x86_64 Plugin Lab (fresh runner debug key; never upload APK)
         shell: bash
         run: |
@@ -99,6 +102,11 @@ jobs:
             ${{ runner.temp }}/hg-ui/hub.png
             ${{ runner.temp }}/hg-ui/appearance.png
             ${{ runner.temp }}/hg-ui/plugins.png
+            ${{ runner.temp }}/hg-ui/chats-title-offline.png
+            ${{ runner.temp }}/hg-ui/component-ltr.png
+            ${{ runner.temp }}/hg-ui/component-rtl-large.png
+            ${{ runner.temp }}/hg-ui/component-narrow-large.png
+            ${{ runner.temp }}/hg-ui/component-music.png
             ${{ runner.temp }}/hg-ui/chats-light.png
             ${{ runner.temp }}/hg-ui/chats-dark.png
             ${{ runner.temp }}/hg-ui/chats-custom.png
