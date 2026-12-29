@@ -1,0 +1,2 @@
+# Preserve the plugin digest across Windows, Linux and packaged assets.
+*.100gram text eol=lf
