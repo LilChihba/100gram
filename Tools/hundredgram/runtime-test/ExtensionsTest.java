@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.EnumMap;
+import org.telegram.messenger.hundredgram.PluginExtensions.Setting;
 
 public final class ExtensionsTest {
     private static int checks;
@@ -90,7 +92,7 @@ public final class ExtensionsTest {
                 .replace("\"12\"", "\"10\"").replace("\"380\"", "\"320\""));
         store.install(v3);
         check(store.activeExtensions().isEmpty());
-        check(store.list().size() == 1 && store.list().get(0).version == 3);
+        check(store.list().size() == 1 && store.list().get(0).version.toString().equals("3.0.0"));
         store.setEnabled(blur.id,true);
         PluginStore.Spec active = new PluginStore(dir).activeExtensions().get(0);
         check(active.id.equals(blur.id) && active.extensions.get("ui.tabBlur").size() == 1);
@@ -100,9 +102,73 @@ public final class ExtensionsTest {
             store.install(utf8(json));
             throw new AssertionError("Downgrade to frosted glass allowed");
         } catch (IOException expected) { checks++; }
-        check(store.activeExtensions().get(0).version == 3);
+        check(store.activeExtensions().get(0).version.toString().equals("3.0.0"));
+        check(active.settings.isEmpty());
+        String editable = classic.replace("\"version\": 1", "\"version\": 4")
+                .replace("\"capabilities\":", "\"settings\":[\"ui.tabBlur.style\",\"ui.motion.durationMs\","
+                        + "\"ui.tabBlur.radiusDp\"],\"capabilities\":");
+        reject(store, editable.replace("ui.tabBlur.style", "ui.theme.style"));
+        reject(store, editable.replace("ui.tabBlur.style", "ui.tabBlur.radiusDp"));
+        reject(store, theme.replace("\"id\":", "\"settings\":[\"ui.motion.durationMs\"],\"id\":"));
+        reject(store, theme.replace("\"id\":", "\"settings\":[],\"id\":"));
+        EnumMap<Setting,Integer> values = new EnumMap<>(Setting.class);
+        values.put(Setting.STYLE, 1);
+        values.put(Setting.RADIUS, 7);
+        values.put(Setting.DURATION, 250);
+        try {
+            store.configure(active, false, values);
+            throw new AssertionError("Undeclared settings allowed");
+        } catch (IOException expected) { checks++; }
+        // A legacy entry on either side of a configurable one must survive both registry formats.
+        store.install(Files.readAllBytes(new File(args[1], "quick-replies.100gram").toPath()));
+        store.install(utf8(editable));
+        PluginStore.Spec configurable = store.list().get(0);
+        check(!configurable.enabled && configurable.settings.equals(Arrays.asList(Setting.STYLE, Setting.DURATION, Setting.RADIUS)));
+        check(Setting.STYLE.value(configurable.extensions) == 0);
+        store.configure(configurable, true, values);
+        PluginStore.Spec saved = new PluginStore(dir).activeExtensions().get(0);
+        check(saved.digest.equals(configurable.digest));
+        check(Setting.RADIUS.value(saved.extensions) == 7 && Setting.DURATION.value(saved.extensions) == 250);
+        check("frosted".equals(saved.extensions.get("ui.tabBlur").get("style")));
+        values.put(Setting.DURATION, 801);
+        try {
+            store.configure(saved, false, values);
+            throw new AssertionError("Invalid override accepted");
+        } catch (IOException expected) { checks++; }
+        check(Setting.DURATION.value(store.activeExtensions().get(0).extensions) == 250);
+        store.setSafeMode(true);
+        values.put(Setting.DURATION, 100);
+        values.put(Setting.STYLE, 0);
+        store.configure(saved, true, values);
+        check(store.activeExtensions().isEmpty());
+        store.setSafeMode(false);
+        check(Setting.STYLE.value(store.activeExtensions().get(0).extensions) == 0);
+        store.setEnabled(blur.id, false);
+        check(Setting.DURATION.value(store.list().get(0).extensions) == 100);
+        store.install(utf8(editable.replace("\"version\": 4", "\"version\": 5")));
+        check(!store.list().get(0).enabled && Setting.DURATION.value(store.list().get(0).extensions) == 380);
+        try {
+            store.configure(saved, true, values);
+            throw new AssertionError("Stale settings applied to an updated plugin");
+        } catch (IOException expected) { checks++; }
         store.remove(blur.id);
         check(store.activeExtensions().isEmpty());
+        check(new PluginStore(dir).list().size() == 1 && !store.list().get(0).snippets.isEmpty());
+        String partial = editable.replace("\"ui.tabBlur.style\",\"ui.motion.durationMs\",", "");
+        store.install(utf8(partial));
+        PluginStore.Spec radiusOnly = store.list().get(1);
+        check(radiusOnly.settings.equals(Arrays.asList(Setting.RADIUS)));
+        values.clear();
+        values.put(Setting.RADIUS, 4);
+        store.configure(radiusOnly, false, values);
+        check(store.activeExtensions().isEmpty());
+        store.setEnabled(blur.id, true);
+        PluginStore.Spec configured = new PluginStore(dir).activeExtensions().get(0);
+        check(Setting.RADIUS.value(configured.extensions) == 4);
+        check(Setting.DURATION.value(configured.extensions) == 380);
+        check(Setting.STYLE.value(configured.extensions) == 0);
+        store.remove(blur.id);
+        check(!store.list().get(0).snippets.isEmpty());
         System.out.println("Extensions including lifecycle: " + checks + " checks passed");
     }
 }

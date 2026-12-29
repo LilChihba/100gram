@@ -6,7 +6,7 @@
 
 - [Плагины v2, импорт и Java API](docs/100gram-plugins-v2-ru.md)
 - [Формат плагинов v1, возможности и установка](docs/100gram-plugins-ru.md)
-- [Встроенные примеры v1](examples/)
+- [Примеры файлов v1 для ручной установки](examples/)
 - [Сборка 100Gram Standalone с собственными параметрами API](Tools/hundredgram/BUILDING.md)
 - [Календарь регистрации: точный месяц, оценка и добровольный внешний запрос](docs/100gram-registration-estimate.md)
 
