@@ -22,6 +22,8 @@ public final class HundredGramGraphitePalette {
     }
 
     public static int color(Theme.ResourcesProvider override, int key) {
+        int pluginColor = org.telegram.ui.hundredgram.PluginRuntime.color(key);
+        if (pluginColor != 0) return pluginColor;
         if (applies(override)) {
             if (key == Theme.key_windowBackgroundGray || key == Theme.key_actionBarDefault) return SURFACE;
             if (key == Theme.key_windowBackgroundWhite
@@ -56,6 +58,8 @@ public final class HundredGramGraphitePalette {
     }
 
     static int profileBodyColor(boolean userProfile, Theme.ResourcesProvider delegated, int key) {
+        int pluginColor = org.telegram.ui.hundredgram.PluginRuntime.color(key);
+        if (pluginColor != 0) return pluginColor;
         if (!profileBodyApplies(userProfile)) return Theme.getColor(key, delegated);
         if (key == Theme.key_windowBackgroundGray || key == Theme.key_actionBarDefault) return PROFILE_SURFACE;
         if (key == Theme.key_windowBackgroundWhite || key == Theme.key_graySection) return PROFILE_CARD;

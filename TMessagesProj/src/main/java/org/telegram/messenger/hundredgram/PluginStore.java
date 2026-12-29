@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Data-only local plug-in store, deliberately independent of Telegram messages/accounts.
@@ -58,11 +59,14 @@ public final class PluginStore {
         public final boolean enabled;
         public final List<Card> cards, snippets;
         public final List<String> capabilities;
+        public final Map<String,Map<String,String>> extensions;
         Spec(String id, String name, int version, String description, String digest,
-             boolean enabled, List<Card> cards, List<Card> snippets, List<String> capabilities) {
+             boolean enabled, List<Card> cards, List<Card> snippets, List<String> capabilities,
+             Map<String,Map<String,String>> extensions) {
             this.id = id;
             this.name = name;
             this.version = version;
+            this.extensions = extensions;
             this.description = description;
             this.digest = digest;
             this.enabled = enabled;
@@ -71,7 +75,7 @@ public final class PluginStore {
             this.capabilities = capabilities;
         }
         Spec withEnabled(boolean value) {
-            return new Spec(id, name, version, description, digest, value, cards, snippets, capabilities);
+            return new Spec(id, name, version, description, digest, value, cards, snippets, capabilities, extensions);
         }
     }
 
@@ -148,6 +152,23 @@ public final class PluginStore {
             });
         } catch (IOException e) {
             throw new IllegalStateException("Cannot change plug-in safe mode", e);
+        }
+    }
+
+    /** One coherent, fail-closed snapshot. Always read off the UI thread. */
+    public List<Spec> activeExtensions() {
+        try {
+            return locked(() -> {
+                if (new File(directory, "paused").exists()) return Collections.emptyList();
+                List<Spec> result = new ArrayList<>();
+                for (Entry entry : readEntries().values()) {
+                    Spec spec = entry.spec;
+                    if (spec.enabled && !spec.extensions.isEmpty()) result.add(spec);
+                }
+                return Collections.unmodifiableList(result);
+            });
+        } catch (IOException unavailable) {
+            return Collections.emptyList();
         }
     }
 

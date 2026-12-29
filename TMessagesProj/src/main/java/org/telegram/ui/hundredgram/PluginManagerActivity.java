@@ -244,7 +244,11 @@ public final class PluginManagerActivity extends Activity {
         }, this::render, R.string.hg_error_read);
     }
     private void mutate(Change job) {
-        runJob(() -> { job.run(); return true; }, ok -> {
+        runJob(() -> {
+            job.run();
+            PluginRuntime.reload(getApplicationContext());
+            return true;
+        }, ok -> {
             Toast.makeText(this, R.string.hg_changed, Toast.LENGTH_SHORT).show();
             reload();
         }, R.string.hg_error_change);
@@ -547,12 +551,26 @@ public final class PluginManagerActivity extends Activity {
         text.append("\n\n").append(getString(R.string.hg_permissions)).append(":");
         for (String cap : spec.capabilities) {
             text.append("\n• ").append("ui.card".equals(cap) ? getString(R.string.hg_c_card)
+                    : "ui.tabBlur".equals(cap) ? getString(spec.extensions.get(cap).containsKey("style")
+                            ? R.string.hg_c_glass : R.string.hg_c_tab_blur, spec.extensions.get(cap).get("radiusDp"))
+                    : "ui.motion".equals(cap) ? getString(R.string.hg_c_motion, spec.extensions.get(cap).get("durationMs"))
+                    : "ui.theme".equals(cap) ? getString(R.string.hg_c_theme, spec.extensions.get(cap).size())
+                    : "chat.tool".equals(cap) ? getString(R.string.hg_c_tool, spec.extensions.get(cap).get("title"))
                     : "draft.snippet".equals(cap) ? getString(R.string.hg_c_snip) : cap);
         }
         text.append("\n\nSHA-256:\n").append(spec.digest);
         return text.toString();
     }
     private void preview(Candidate candidate, String origin) {
+        java.util.Map<String,String> colors = candidate.spec.extensions.get("ui.theme");
+        if (colors != null) {
+            for (String key : colors.keySet()) {
+                if (org.telegram.ui.ActionBar.ThemeColors.stringKeyToInt(key) <= 0) {
+                    message(R.string.hg_error_import);
+                    return;
+                }
+            }
+        }
         PluginStore.Spec previous = null;
         for (PluginStore.Spec c : known) if (c.id.equals(candidate.spec.id)) { previous = c; break; }
         String info = candidate.spec.name + "\n" + metadata(candidate.spec, origin) +

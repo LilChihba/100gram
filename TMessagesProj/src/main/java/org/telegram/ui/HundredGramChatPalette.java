@@ -22,6 +22,8 @@ final class HundredGramChatPalette {
     }
 
     static int color(boolean mainChats, Theme.ResourcesProvider override, int key) {
+        int pluginColor = org.telegram.ui.hundredgram.PluginRuntime.color(key);
+        if (pluginColor != 0) return pluginColor;
         if (applies(mainChats, override)) {
             if (key == Theme.key_windowBackgroundWhite) return SURFACE;
             if (key == Theme.key_glass_targetMainTabs || key == Theme.key_glass_targetMainTopPanel) return PILL;

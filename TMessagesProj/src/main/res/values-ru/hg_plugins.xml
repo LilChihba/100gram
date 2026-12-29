@@ -56,4 +56,13 @@
     <string name="hg_try_draft">Вставить шаблон</string>
     <string name="hg_pause">Приостановить все плагины</string>
     <string name="hg_resume">Возобновить плагины</string>
+    <string name="hg_c_glass">Матовое стекло на вкладках и папках, до %1$s dp (Android 12+)</string>
+    <string name="hg_c_tab_blur">Размывать вкладки при переходе до %1$s dp (Android 12+)</string>
+    <string name="hg_c_motion">Длительность перехода по нажатию — %1$s мс</string>
+    <string name="hg_c_theme">Изменять цвета интерфейса (%1$d)</string>
+    <string name="hg_c_tool">Инструмент чата «%1$s» с ручным вводом и предпросмотром</string>
+    <string name="hg_tools">Инструменты 100Gram</string>
+    <string name="hg_tool_input">Введи текст для обработки</string>
+    <string name="hg_tool_preview">Предпросмотр</string>
+    <string name="hg_tool_size">Результат должен содержать от 1 до 4096 символов</string>
 </resources>

@@ -9,6 +9,10 @@ repo = Path(__file__).resolve().parents[2]
 root = repo / "TMessagesProj/src/main/java/org/telegram/ui"
 with tempfile.TemporaryDirectory() as tmp:
     p = Path(tmp)
+    (p / "PluginRuntime.java").write_text("""
+package org.telegram.ui.hundredgram;
+public final class PluginRuntime { public static int color(int key) { return 0; } }
+""")
     (p / "Theme.java").write_text("""
 package org.telegram.ui.ActionBar;
 public class Theme {
@@ -128,7 +132,7 @@ public class Probe {
     }
 }""")
     javac = [shutil.which("javac")] if shutil.which("javac") else ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-    subprocess.run(javac + ["-d", tmp, str(p/"Theme.java"), str(root/"HundredGramChatPalette.java"), str(root/"HundredGramGraphitePalette.java"), str(p/"Probe.java")], check=True)
+    subprocess.run(javac + ["-d", tmp, str(p/"Theme.java"), str(p/"PluginRuntime.java"), str(root/"HundredGramChatPalette.java"), str(root/"HundredGramGraphitePalette.java"), str(p/"Probe.java")], check=True)
     subprocess.run(["java", "-cp", tmp, "org.telegram.ui.Probe"], check=True)
 
 def luminance(rgb):

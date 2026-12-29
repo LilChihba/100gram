@@ -11,6 +11,10 @@ if ! command -v javac >/dev/null; then compiler=(java -m jdk.compiler/com.sun.to
 "${compiler[@]}" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$out/classes" \
     "$out/shim/android/content/Context.java" \
     "$root/TMessagesProj/src/main/java/org/telegram/messenger/hundredgram/PluginStore.java" \
+    "$root/TMessagesProj/src/main/java/org/telegram/messenger/hundredgram/PluginExtensions.java" \
     "$root/TMessagesProj/src/main/java/org/telegram/messenger/hundredgram/PluginDocument.java" \
+    "$root/TMessagesProj/src/main/java/org/telegram/messenger/hundredgram/TabBlurCurve.java" \
+    "$root/Tools/hundredgram/runtime-test/ExtensionsTest.java" \
     "$root/Tools/hundredgram/runtime-test/PluginStoreTest.java"
+java -cp "$out/classes" org.telegram.messenger.hundredgram.ExtensionsTest "$out/ext" "$root/examples"
 java -cp "$out/classes" org.telegram.messenger.hundredgram.PluginStoreTest "$out/work"

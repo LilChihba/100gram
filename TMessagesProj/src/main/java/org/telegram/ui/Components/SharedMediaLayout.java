@@ -1,6 +1,7 @@
 package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
+import org.telegram.ui.hundredgram.PluginTabBlur;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -2470,8 +2471,11 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
             final MediaPage mediaPage = new MediaPage(context) {
 
+                private final PluginTabBlur tabBlur = new PluginTabBlur(this);
+
                 @Override
                 public void setTranslationX(float translationX) {
+                    tabBlur.update(translationX, getMeasuredWidth());
                     final float oldTranslationX = getTranslationX();
                     super.setTranslationX(translationX);
                     if (mediaPages[0] == this) {

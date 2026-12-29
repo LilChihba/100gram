@@ -43,6 +43,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.ui.hundredgram.PluginTabBlur;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.Emoji;
@@ -61,6 +62,7 @@ import java.util.ArrayList;
 
 public class ViewPagerFixed extends FrameLayout {
 
+    private final PluginTabBlur tabBlur = new PluginTabBlur(this);
     private Theme.ResourcesProvider resourcesProvider;
     public int currentPosition;
     public float currentProgress = 1f;
@@ -120,6 +122,8 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     protected final void onTabAnimationUpdateInternal(boolean manual) {
+        tabBlur.update(viewPages[0] != null && viewPages[1] != null
+                ? viewPages[0].getTranslationX() : 0f, getMeasuredWidth());
         for (OnTabAnimationUpdateListener onTabAnimationUpdateListener : onTabAnimationUpdateListeners) {
             onTabAnimationUpdateListener.onTabAnimationUpdate(manual);
         }
@@ -316,8 +320,9 @@ public class ViewPagerFixed extends FrameLayout {
                 notificationsLocker.unlock();
             }
         });
-        manualScrolling.setDuration(getManualScrollDuration());
-        manualScrolling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        manualScrolling.setDuration(org.telegram.ui.hundredgram.PluginRuntime.duration(getManualScrollDuration()));
+        manualScrolling.setInterpolator(PluginTabBlur.frosted()
+                ? org.telegram.messenger.hundredgram.TabBlurCurve::ease : CubicBezierInterpolator.EASE_OUT_QUINT);
         manualScrolling.start();
         return true;
     }
