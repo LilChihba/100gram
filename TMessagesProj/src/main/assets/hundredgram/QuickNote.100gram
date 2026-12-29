@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 2,
+  "id": "lilchihba.quick-note",
+  "name": "Заметка с датой",
+  "description": "Открой инструменты 100Gram в меню чата, введи заметку и проверь результат перед вставкой в черновик.",
+  "version": 1,
+  "capabilities": ["chat.tool"],
+  "chat.tool": {"title": "Добавить заметку с датой", "format": "{date} · {time}\n{input}"}
+}

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "id": "lilchihba.mint",
+  "name": "Мятный акцент",
+  "description": "Мятный цвет активных вкладок и индикатора разделов профиля.",
+  "version": 1,
+  "capabilities": ["ui.theme"],
+  "ui.theme": {
+    "glass_tabSelected": "#28B99D",
+    "glass_tabSelectedText": "#28B99D",
+    "profile_tabSelectedText": "#28B99D",
+    "profile_tabSelectedLine": "#28B99D",
+    "actionBarTabActiveText": "#28B99D"
+  }
+}

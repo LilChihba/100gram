@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "id": "lilchihba.tab-blur",
+  "name": "Плавные переходы",
+  "description": "Размытие как в r5 на вкладках и при смене папок. Требуются Android 12+, включённые анимации и размытие в настройках энергосбережения.",
+  "version": 3,
+  "capabilities": ["ui.tabBlur", "ui.motion"],
+  "ui.tabBlur": {"radiusDp": "10"},
+  "ui.motion": {"durationMs": "320"}
+}

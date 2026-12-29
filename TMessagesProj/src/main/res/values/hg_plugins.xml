@@ -56,4 +56,14 @@
     <string name="hg_try_draft">Insert a snippet</string>
     <string name="hg_pause">Pause all plugins</string>
     <string name="hg_resume">Resume plugins</string>
+    <string name="hg_c_glass">Frosted glass on tabs and folders, up to %1$s dp (Android 12+)</string>
+    <string name="hg_c_tab_blur">Blur tabs during transitions up to %1$s dp (Android 12+)</string>
+    <string name="hg_c_motion">Tab tap duration — %1$s ms</string>
+    <string name="hg_c_theme">Override interface colors (%1$d)</string>
+    <string name="hg_c_tool">Manual chat tool with preview — %1$s</string>
+    <string name="hg_tools">100Gram tools</string>
+    <string name="hg_tool_input">Enter text to process</string>
+    <string name="hg_tool_preview">Preview</string>
+    <string name="hg_tool_size">Result must contain 1 to 4096 characters</string>
+    <string name="hg_classic">Smooth transitions · TabBlur Classic</string>
 </resources>

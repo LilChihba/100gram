@@ -8,9 +8,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.regex.Pattern;
 
-/** Strict v1 reader. It only parses the declared shape; never traverses unknown objects. */
+/** Strict v1/v2 reader. It only parses the declared shape; never traverses unknown objects. */
 final class PluginDocument {
     private static final Pattern ID = Pattern.compile("[a-z][a-z0-9._-]{2,63}");
     private final String json;
@@ -27,14 +29,18 @@ final class PluginDocument {
     private PluginStore.Spec document(String hash, boolean enabled) throws IOException {
         HashSet<String> keys = new HashSet<>();
         String id = null, name = null, description = null;
-        int version = 0;
+        int version = 0, schema = 0;
+        Map<String,Map<String,String>> extensions = new LinkedHashMap<>();
         List<PluginStore.Card> cards = Collections.emptyList(), snippets = Collections.emptyList();
         List<String> capabilities = Collections.emptyList();
         expect('{');
         do {
             String key = key(keys);
             switch (key) {
-                case "schemaVersion": if (positiveInteger() != 1) throw error("Unsupported schema"); break;
+                case "schemaVersion":
+                    schema = positiveInteger();
+                    if (schema > 2) throw error("Unsupported schema");
+                    break;
                 case "id":
                     id = string(64, false);
                     if (!ID.matcher(id).matches()) throw error("Invalid plug-in id");
@@ -47,19 +53,37 @@ final class PluginDocument {
                     break;
                 case "cards": cards = cardList(); break;
                 case "snippets": snippets = cardList(); break;
-                default: throw error("Unknown plug-in field");
+                default:
+                    if (!PluginExtensions.known(key)) throw error("Unknown plug-in field");
+                    extensions.put(key, options(key));
             }
         } while (take(','));
         expect('}');
         ws();
         if (pos != json.length()) throw error("Trailing content");
-        if (keys.size() != 6 + capabilities.size() || capabilities.isEmpty()
+        if (schema == 0 || (schema == 2) != !extensions.isEmpty()
+                || !capabilities.containsAll(extensions.keySet())
+                || keys.size() != 6 + capabilities.size() || capabilities.isEmpty()
                 || capabilities.contains("ui.card") != keys.contains("cards")
                 || capabilities.contains("draft.snippet") != keys.contains("snippets")) {
             throw error("Required field missing or capability does not match content");
         }
         if (cards.size() + snippets.size() > 8) throw error("Too many combined items");
-        return new PluginStore.Spec(id, name, version, description, hash, enabled, cards, snippets, capabilities);
+        return new PluginStore.Spec(id, name, version, description, hash, enabled, cards, snippets, capabilities, Collections.unmodifiableMap(extensions));
+    }
+
+    private Map<String,String> options(String id) throws IOException {
+        Map<String,String> options = new LinkedHashMap<>();
+        expect('{');
+        do {
+            if (options.size() >= 128) throw error("Too many options");
+            String key = string(80, false);
+            expect(':');
+            if (options.put(key, string(2048, true)) != null) throw error("Duplicate option");
+        } while (take(','));
+        expect('}');
+        PluginExtensions.validate(id, options);
+        return Collections.unmodifiableMap(options);
     }
 
     private List<String> capabilities() throws IOException {
@@ -67,7 +91,7 @@ final class PluginDocument {
         expect('[');
         do {
             String value = string(24, false);
-            if ((!value.equals("ui.card") && !value.equals("draft.snippet")) || result.contains(value)) {
+            if ((!PluginExtensions.known(value) && !value.equals("ui.card") && !value.equals("draft.snippet")) || result.contains(value)) {
                 throw error("Unsupported or duplicate capability");
             }
             result.add(value);

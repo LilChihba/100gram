@@ -24,6 +24,7 @@ import android.widget.TextView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.ui.hundredgram.PluginTabBlur;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
@@ -585,8 +586,11 @@ public class PhotoPickerSearchActivity extends BaseFragment {
 
         for (int a = 0; a < viewPages.length; a++) {
             viewPages[a] = new ViewPage(context) {
+                private final PluginTabBlur tabBlur = new PluginTabBlur(this);
+
                 @Override
                 public void setTranslationX(float translationX) {
+                    tabBlur.update(translationX, getMeasuredWidth());
                     super.setTranslationX(translationX);
                     if (tabsAnimationInProgress) {
                         if (viewPages[0] == this) {

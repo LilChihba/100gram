@@ -8770,6 +8770,11 @@ public class Theme {
     }
 
     public static int getColor(int key, boolean[] isDefault, boolean ignoreAnimation) {
+        int pluginColor = org.telegram.ui.hundredgram.PluginRuntime.color(key);
+        if (pluginColor != 0) {
+            if (isDefault != null) isDefault[0] = false;
+            return pluginColor;
+        }
         if (SharedConfig.compactMode) {
             // compact mode swaps some message colors for its own keys, see getCompactColor
             final Integer compactColor = getCompactColor(key, null);

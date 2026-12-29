@@ -31,6 +31,13 @@ def checks(read):
             assert set(item) == {"title", "text"} and item["title"].strip() and item["text"].strip()
             assert len(item["title"].encode("utf-16-le")) <= 160
             assert len(item["text"].encode("utf-16-le")) <= 4096
+    for filename in ("TabBlur-Classic", "Mint", "QuickNote"):
+        data = read(f"examples/{filename}.100gram")
+        assert data == read(f"TMessagesProj/src/main/assets/hundredgram/{filename}.100gram")
+        assert json.loads(data)["schemaVersion"] == 2
+    manager = read("TMessagesProj/src/main/java/org/telegram/ui/hundredgram/PluginManagerActivity.java")
+    assert b'"hundredgram/TabBlur-Classic.100gram"' in manager
+    assert b'"hundredgram/TabBlur.100gram"' not in manager
     base = "TMessagesProj/src/main/res/"
     # Resolve each real production qualifier; drawable names alone cannot prove
     # a legacy launcher does not accidentally select the old anydpi vector.
@@ -99,4 +106,4 @@ def checks(read):
 
 if __name__ == "__main__":
     checks(lambda relative: (ROOT / relative).read_bytes())
-    print("Both examples and standalone branding source checks passed.")
+    print("Plugin examples and standalone branding source checks passed.")

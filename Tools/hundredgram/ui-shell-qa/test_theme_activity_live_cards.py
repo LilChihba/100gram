@@ -198,9 +198,12 @@ public class LiveCardsProbe extends BasePage {
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             (out / "Theme.java").write_text(theme_stub, encoding="utf-8")
+            (out / "PluginRuntime.java").write_text(
+                "package org.telegram.ui.hundredgram; public final class PluginRuntime {"
+                " public static int color(int key) { return 0; } }", encoding="utf-8")
             (out / "LiveCardsProbe.java").write_text(harness, encoding="utf-8")
             javac = [shutil.which("javac")] if shutil.which("javac") else ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-            subprocess.run(javac + ["-encoding", "UTF-8", "-d", str(out), str(out / "Theme.java"),
+            subprocess.run(javac + ["-encoding", "UTF-8", "-d", str(out), str(out / "Theme.java"), str(out / "PluginRuntime.java"),
                 str(UI / "HundredGramChatPalette.java"), str(UI / "HundredGramGraphitePalette.java"),
                 str(out / "LiveCardsProbe.java")], check=True)
             subprocess.run(["java", "-cp", str(out), "org.telegram.ui.LiveCardsProbe"], check=True)

@@ -642,6 +642,7 @@ public abstract class BaseFragment {
 
     @CallSuper
     public void onFragmentDestroy() {
+        org.telegram.ui.hundredgram.PluginRuntime.pause(this);
         getConnectionsManager().cancelRequestsForGuid(classGuid);
         getMessagesStorage().cancelTasksForGuid(classGuid);
         isFinished = true;
@@ -681,6 +682,7 @@ public abstract class BaseFragment {
     @CallSuper
     public void onResume() {
         isPaused = false;
+        org.telegram.ui.hundredgram.PluginRuntime.resume(this);
         if (actionBar != null) {
             actionBar.onResume();
         }
@@ -692,6 +694,7 @@ public abstract class BaseFragment {
 
     @CallSuper
     public void onPause() {
+        org.telegram.ui.hundredgram.PluginRuntime.pause(this);
         if (actionBar != null) {
             actionBar.onPause();
         }
