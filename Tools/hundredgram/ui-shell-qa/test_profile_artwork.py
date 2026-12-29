@@ -1,7 +1,7 @@
 """Contracts for native image-only artwork, player callback, isolated profile section and contrast."""
 from pathlib import Path
-import math
-import re
+import subprocess
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[3]
@@ -77,31 +77,118 @@ class ProfileArtworkTest(unittest.TestCase):
             if width >= 320:
                 self.assertEqual(side, 64)
 
-    def test_detached_card_and_real_pixels_drive_gradient(self):
+    def test_detached_card_and_actual_pixels_drive_palette(self):
         self.assertIn("setTag(RecyclerListView.TAG_NOT_SECTION)", CELL)
         self.assertIn("setPadding(dp(12), dp(6), dp(12), dp(12))", CELL)
         self.assertLess(PROFILE.index("musicBannerRow = rowCount++"), PROFILE.index("infoStartRow = rowCount"))
         self.assertIn("GradientDrawable.Orientation.TL_BR", CELL)
         self.assertIn("colorFromArtwork(bitmap)", CELL)
         self.assertIn("small.getPixel(", CELL)
-        self.assertIn("ColorUtils.calculateContrast", CELL)
+        self.assertIn("ProfileMusicPalette.analyze(pixels)", CELL)
+        self.assertIn("ProfileMusicPalette.gradient(palette, surface, accent)", CELL)
         self.assertIn("minContrast(preferred, a, b) >= 4.5", CELL)
-        self.assertIn("hasArt ? .36f : .10f", CELL)
-        self.assertIn("hasArt ? .15f : .07f", CELL)
-        # Synthetic colour grid modelling the same gradient/contrast guard.
-        def mix(a,b,x): return tuple(int(k*(1-x)+v*x) for k,v in zip(a,b))
-        def lum(c):
-            f=lambda v: v/255/12.92 if v/255<=.04045 else ((v/255+.055)/1.055)**2.4
-            return sum(w*f(v) for w,v in zip((.2126,.7152,.0722),c))
-        def contrast(a,b):
-            aa,bb=sorted((lum(a),lum(b))); return (bb+.05)/(aa+.05)
-        black=(0,0,0);white=(255,255,255)
-        def best(a,b): return max(min(contrast(t,mix(a,b,x/4)) for x in range(5)) for t in (black,white))
-        for surface in (black,(24,24,24),(36,40,52),(109,109,109),(128,128,128),white,(218,232,245)):
-            for art in ((15,200,180),(250,39,13),(142,60,201),black,white,(120,120,120)):
-                a,b=mix(surface,art,.36),mix(surface,art,.15)
-                for _ in range(10):
-                    if best(a,b)>=4.5: break
-                    toward=black if lum(surface)<.18 else white
-                    a,b=mix(a,toward,.10),mix(b,toward,.10)
-                self.assertGreaterEqual(best(a,b),4.5, (surface,art,a,b))
+        self.assertIn("final int side = 20;", CELL)
+        self.assertIn("sampledArtworkKey = documentKey;", CELL)
+        self.assertIn("TextUtils.equals(sampledArtworkKey, documentKey) ? artworkPalette : null", CELL)
+        reset = CELL.split("if (changed || document == null) {", 1)[1].split("}", 1)[0]
+        self.assertLess(reset.index("sampledArtworkKey = null"), reset.index("artwork.setImageBitmap"))
+        self.assertLess(reset.index("artworkPalette = null"), reset.index("artwork.setImageBitmap"))
+        self.assertIn("generation != bindGeneration || !observing", CELL)
+        self.assertNotIn("hasArt ? .36f : .10f", CELL)
+
+    def test_real_java_palette_with_synthetic_artwork(self):
+        # Compile and execute the exact production pure-Java palette, not a Python
+        # model of it. Samples are entirely synthetic solid-colour pixel grids.
+        source = UI / "Components/ProfileMusicPalette.java"
+        harness = r"""
+import java.util.Arrays;
+import org.telegram.ui.Components.ProfileMusicPalette;
+import org.telegram.ui.Components.ProfileMusicPalette.Artwork;
+
+public class PaletteProbe {
+    static final int BLACK=0xff000000, WHITE=0xffffffff, DARK=0xff181818, ACCENT=0xff88bfff;
+    static void check(boolean yes, String message) { if (!yes) throw new AssertionError(message); }
+    static int[] filled(int c) { int[] p = new int[400]; Arrays.fill(p,c); return p; }
+    static int[] art(int main) {
+        int[] p = filled(BLACK);
+        Arrays.fill(p,0,292,BLACK);
+        Arrays.fill(p,292,348,WHITE);
+        Arrays.fill(p,348,400,main);
+        return p;
+    }
+    static int r(int c) { return (c>>16)&255; }
+    static int g(int c) { return (c>>8)&255; }
+    static int b(int c) { return c&255; }
+    static int chroma(int c) {
+        return Math.max(r(c), Math.max(g(c),b(c))) - Math.min(r(c), Math.min(g(c),b(c)));
+    }
+    static boolean grey(int c) { return r(c)==g(c) && g(c)==b(c); }
+    static void ramp(Artwork a, int surface, int accent) {
+        int[] c = ProfileMusicPalette.gradient(a,surface,accent);
+        double contrast = Math.max(ProfileMusicPalette.minContrast(WHITE,c[0],c[1]),
+                                   ProfileMusicPalette.minContrast(BLACK,c[0],c[1]));
+        check(contrast >= 4.5,"unreadable ramp");
+        check(c[0] != c[1] || surface==accent || a==null, "flat artwork ramp");
+    }
+    public static void main(String[] args) {
+        Artwork violet = ProfileMusicPalette.analyze(art(0xff7040d0));
+        check(violet != null && violet.chromatic && violet.hue>250 && violet.hue<270,"black/white defeated violet");
+        int[] v = ProfileMusicPalette.gradient(violet,DARK,ACCENT);
+        check(b(v[0])>=130 && b(v[0])>r(v[0])+20 && r(v[0])>g(v[0])+10
+                 && b(v[1])<b(v[0]) && chroma(v[0])>70,"violet gradient washed out");
+
+        Artwork warm = ProfileMusicPalette.analyze(art(0xffeb7429));
+        Artwork cool = ProfileMusicPalette.analyze(art(0xff169dcc));
+        int[] w = ProfileMusicPalette.gradient(warm,DARK,ACCENT);
+        int[] c = ProfileMusicPalette.gradient(cool,DARK,ACCENT);
+        check(r(w[0])>b(w[0])+30 && b(c[0])>r(c[0])+30,"different artwork should change hue");
+        check(!Arrays.equals(v,w) && !Arrays.equals(w,c),"palette independent of artwork");
+        check(Arrays.equals(v,ProfileMusicPalette.gradient(violet,DARK,0xffff6000)), "theme accent leaks into artwork gradient");
+
+        int[] complementary = filled(0xffff0000);
+        Arrays.fill(complementary,200,400,0xff00ffff);
+        Artwork split = ProfileMusicPalette.analyze(complementary);
+        int[] splitRamp = ProfileMusicPalette.gradient(split,DARK,ACCENT);
+        check(split.chromatic && chroma(splitRamp[0])>55,"complementary colours averaged to grey");
+        check(Arrays.equals(splitRamp,ProfileMusicPalette.gradient(ProfileMusicPalette.analyze(complementary),DARK,ACCENT)),"nondeterministic cluster");
+
+        int[] wrap = filled(0xffe42028);
+        Arrays.fill(wrap,200,400,0xffe42820);
+        int red = ProfileMusicPalette.gradient(ProfileMusicPalette.analyze(wrap),DARK,ACCENT)[0];
+        check(r(red)>g(red)+55 && r(red)>b(red)+55,"hue wrap failed");
+
+        Artwork black = ProfileMusicPalette.analyze(filled(BLACK));
+        Artwork white = ProfileMusicPalette.analyze(filled(WHITE));
+        int[] blackRamp = ProfileMusicPalette.gradient(black,DARK,ACCENT);
+        int[] whiteRamp = ProfileMusicPalette.gradient(white,DARK,ACCENT);
+        check(black!=null && white!=null && !black.chromatic && !white.chromatic,"grayscale is real artwork");
+        check(grey(blackRamp[0]) && grey(whiteRamp[0]) && blackRamp[0]!=whiteRamp[0],"neutral image ignored");
+        int[] speck = filled(0xff727272); speck[27]=0xffff0000;
+        check(!ProfileMusicPalette.analyze(speck).chromatic,"single noise pixel dominated");
+
+        Artwork transparent = ProfileMusicPalette.analyze(filled(0x0010ff10));
+        check(transparent==null && ProfileMusicPalette.analyze(null)==null,"transparent image should fall back");
+        check(Arrays.equals(ProfileMusicPalette.gradient(transparent,DARK,ACCENT),ProfileMusicPalette.gradient(null,DARK,ACCENT)),"missing artwork fallback");
+        check(!Arrays.equals(v,ProfileMusicPalette.gradient(null,DARK,ACCENT)),"previous artwork leaked into fallback");
+
+        int[] themes = {BLACK,DARK,0xff242834,0xff6d6d6d,0xff808080,0xffdae8f5,WHITE};
+        int[] samples = {0xffffec00,0xfff03020,0xff02e090,0xff2e2eea,0xffce52f0,0xff159dc0,BLACK,WHITE};
+        for(int theme:themes) {
+            ramp(null,theme,ACCENT);
+            for(int sample:samples) {
+                Artwork a = ProfileMusicPalette.analyze(art(sample));
+                ramp(a,theme,ACCENT);
+            }
+        }
+        System.out.printf("PASS actual palette: violet %08X-%08X, warm %08X, cool %08X; neutral, fallback, contrast%n",v[0],v[1],w[0],c[0]);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            probe = directory / "PaletteProbe.java"
+            probe.write_text(harness)
+            subprocess.run(["javac", "-encoding", "UTF-8", "-d", str(directory), str(source), str(probe)], check=True)
+            result = subprocess.run(["java", "-cp", str(directory), "PaletteProbe"], check=True, text=True, capture_output=True)
+            print(result.stdout.strip())
+            self.assertIn("PASS actual palette", result.stdout)
