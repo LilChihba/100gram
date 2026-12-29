@@ -34,6 +34,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ProfileMusicView;
 import org.telegram.ui.Components.ProfileMusicArtwork;
+import org.telegram.ui.Components.ProfileMusicPalette;
 import org.telegram.ui.Components.RecyclerListView;
 
 /** Metadata-only presentation. Binding never opens the player or requests an audio document. */
@@ -52,7 +53,8 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
     private final TextView title, artist, album;
     private int lastSurface, lastAccent, lastPrimary, lastSecondary;
     private boolean colorsSet;
-    private Integer artworkColor;
+    private ProfileMusicPalette.Artwork artworkPalette;
+    private String sampledArtworkKey;
     private Bitmap sampledArtwork;
     private Bitmap sharedArtwork;
     private TLRPC.Document document;
@@ -90,10 +92,13 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         artwork.setRoundRadius(dp(ARTWORK_RADIUS_DP));
         artwork.getImageReceiver().setCurrentAccount(account);
         artwork.getImageReceiver().setDelegate((receiver, set, thumb, memCache) -> {
-            Bitmap bitmap = set ? receiver.getBitmap() : null;
-            if (sampledArtwork == bitmap) return;
+            // The native receiver accepts images by its current request key/guid.
+            // Sample synchronously from that exact accepted bitmap, never a delayed track lookup.
+            Bitmap bitmap = documentKey != null && set ? receiver.getBitmap() : null;
+            if (sampledArtwork == bitmap && TextUtils.equals(sampledArtworkKey, documentKey)) return;
             sampledArtwork = bitmap;
-            artworkColor = colorFromArtwork(bitmap);
+            sampledArtworkKey = documentKey;
+            artworkPalette = colorFromArtwork(bitmap);
             colorsSet = false;
             invalidate();
         });
@@ -156,18 +161,10 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         lastSurface = surface; lastAccent = accent; lastPrimary = primary; lastSecondary = secondary;
         surface = ColorUtils.setAlphaComponent(surface, 255);
         accent = ColorUtils.setAlphaComponent(accent, 255);
-        final int art = artworkColor != null ? artworkColor : accent;
-        final boolean hasArt = artworkColor != null;
-        int bgStart = ColorUtils.blendARGB(surface, art, hasArt ? .36f : .10f);
-        int bgEnd = ColorUtils.blendARGB(surface, art, hasArt ? .15f : .07f);
-        // Custom themes can have a mid-luminance surface. Preserve contrast if an artwork
-        // crosses the light/dark threshold, rather than picking unreadable black/white.
-        for (int i = 0; i < 10 && Math.max(minContrast(Color.BLACK, bgStart, bgEnd),
-                minContrast(Color.WHITE, bgStart, bgEnd)) < 4.5; i++) {
-            int target = ColorUtils.calculateLuminance(surface) < .18 ? Color.BLACK : Color.WHITE;
-            bgStart = ColorUtils.blendARGB(bgStart, target, .10f);
-            bgEnd = ColorUtils.blendARGB(bgEnd, target, .10f);
-        }
+        final ProfileMusicPalette.Artwork palette = TextUtils.equals(sampledArtworkKey, documentKey) ? artworkPalette : null;
+        final int art = palette != null ? palette.representativeColor() : accent;
+        final int[] background = ProfileMusicPalette.gradient(palette, surface, accent);
+        final int bgStart = background[0], bgEnd = background[1];
         GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{bgStart, bgEnd});
         gradient.setCornerRadius(dp(18));
@@ -181,11 +178,7 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
     }
 
     private static double minContrast(int text, int a, int b) {
-        text = ColorUtils.setAlphaComponent(text, 255);
-        double contrast = Math.min(ColorUtils.calculateContrast(text, a), ColorUtils.calculateContrast(text, b));
-        for (int i = 1; i < 4; i++) contrast = Math.min(contrast,
-                ColorUtils.calculateContrast(text, ColorUtils.blendARGB(a, b, i / 4f)));
-        return contrast;
+        return ProfileMusicPalette.minContrast(ColorUtils.setAlphaComponent(text, 255), a, b);
     }
 
     private static int readableColor(int preferred, int a, int b) {
@@ -194,26 +187,21 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
         return minContrast(Color.BLACK, a, b) > minContrast(Color.WHITE, a, b) ? Color.BLACK : Color.WHITE;
     }
 
-    /** Sample the actual decoded thumbnail, not its URL/track identity. Ignore transparent pixels. */
-    private static Integer colorFromArtwork(Bitmap image) {
+    /** Sample a bounded grid of the actual decoded cover, not the URL or track identity. */
+    private static ProfileMusicPalette.Artwork colorFromArtwork(Bitmap image) {
         Bitmap small = ProfileMusicArtwork.snapshot(image);
         if (small == null) return null;
-        long red = 0, green = 0, blue = 0, weight = 0;
+        final int side = 20;
+        final int[] pixels = new int[side * side];
         try {
-            for (int iy = 0; iy < 8; iy++) for (int ix = 0; ix < 8; ix++) {
-                int px = small.getPixel(ix * (small.getWidth() - 1) / 7, iy * (small.getHeight() - 1) / 7);
-                int max = Math.max(Color.red(px), Math.max(Color.green(px), Color.blue(px)));
-                int min = Math.min(Color.red(px), Math.min(Color.green(px), Color.blue(px)));
-                int w = Color.alpha(px) < 128 ? 0 : 32 + max - min;
-                weight += w;
-                red += (long) Color.red(px) * w;
-                green += (long) Color.green(px) * w;
-                blue += (long) Color.blue(px) * w;
+            for (int iy = 0; iy < side; iy++) for (int ix = 0; ix < side; ix++) {
+                pixels[iy * side + ix] = small.getPixel(ix * (small.getWidth() - 1) / (side - 1),
+                        iy * (small.getHeight() - 1) / (side - 1));
             }
         } finally {
             small.recycle();
         }
-        return weight == 0 ? null : Color.rgb((int) (red / weight), (int) (green / weight), (int) (blue / weight));
+        return ProfileMusicPalette.analyze(pixels);
     }
 
     @Override
@@ -232,10 +220,12 @@ public final class ProfileMusicBannerCell extends FrameLayout implements Notific
             diskReadPending = false;
             nativeLookupAttempted = false;
             sharedArtwork = null;
-            artwork.setImageBitmap((Bitmap) null);
+            // Invalidate the previous track's palette before the receiver's image reset.
             sampledArtwork = null;
-            artworkColor = null;
+            sampledArtworkKey = null;
+            artworkPalette = null;
             colorsSet = false;
+            artwork.setImageBitmap((Bitmap) null);
         }
         if (document == null) {
             title.setText(null); artist.setText(null); album.setText(null);
