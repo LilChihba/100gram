@@ -1,4 +1,4 @@
-package org.lilchihba.tabblur.frosted;
+package org.lilchihba.tabblur.preview;
 
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.messenger.hundredgram.TabBlurCurve;
@@ -130,7 +130,7 @@ public class Preview extends Activity {
             return w;
         });
         toggle = new Switch(this);
-        toggle.setText("Матовое стекло"); toggle.setTextSize(17);
+        toggle.setText("Переходы"); toggle.setTextSize(17);
         toggle.setEnabled(false); toggle.setPadding(dp(20),0,dp(20),0);
         root.addView(toggle,-1,dp(56));
         status = label("Загрузка плагина…",14,0xffadbbc9,false);
@@ -189,26 +189,27 @@ public class Preview extends Activity {
     private void load(boolean enabled) {
         toggle.setEnabled(false);
         io.execute(() -> {
-            try (java.io.InputStream stream = getAssets().open("TabBlur.100gram")) {
+            try (java.io.InputStream stream = getAssets().open("transition.100gram")) {
                 PluginStore store = new PluginStore(this);
                 java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
                 byte[] buffer = new byte[1024];
                 for (int n; (n = stream.read(buffer)) != -1; ) data.write(buffer,0,n);
                 byte[] bytes = data.toByteArray();
                 PluginStore.Spec spec = store.preview(bytes);
-                if (store.list().isEmpty() || store.list().get(0).version < spec.version) store.install(bytes);
-                store.setEnabled(spec.id,enabled);
-                java.util.List<PluginStore.Spec> list = store.activeExtensions();
+                java.util.Map<String, String> blur = spec.extensions.get(PluginExtensions.BLUR);
+                java.util.Map<String, String> motion = spec.extensions.get(PluginExtensions.MOTION);
+                if (blur == null) throw new java.io.IOException("Expected ui.tabBlur");
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     controller.disable();
-                    if (!list.isEmpty()) {
-                        controller.enable(list.get(0).extensions.get(PluginExtensions.BLUR));
-                        duration = Long.parseLong(list.get(0).extensions.get(PluginExtensions.MOTION).get("durationMs"));
-                    }
-                    toggle.setChecked(!list.isEmpty()); toggle.setEnabled(true);
+                    if (enabled) controller.enable(blur);
+                    duration = enabled && motion != null ? Long.parseLong(motion.get("durationMs")) : 320;
+                    toggle.setText(spec.name);
+                    toggle.setChecked(enabled);
+                    toggle.setEnabled(true);
+                    String summary = blur.get("radiusDp") + " dp  ·  " + duration + " мс";
                     status.setText(!ValueAnimator.areAnimatorsEnabled() ? "Системные анимации отключены" :
-                            (list.isEmpty() ? "Эффект выключен" : "12 dp  ·  380 мс") + "   /   Потяни и удерживай");
+                            (enabled ? summary : "Эффект выключен") + "   /   Потяни и удерживай");
                 });
             } catch (Exception failed) { runOnUiThread(() -> status.setText("Не удалось загрузить TabBlur")); }
         });

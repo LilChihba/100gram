@@ -65,5 +65,4 @@
     <string name="hg_tool_input">Enter text to process</string>
     <string name="hg_tool_preview">Preview</string>
     <string name="hg_tool_size">Result must contain 1 to 4096 characters</string>
-    <string name="hg_classic">Smooth transitions · TabBlur Classic</string>
 </resources>

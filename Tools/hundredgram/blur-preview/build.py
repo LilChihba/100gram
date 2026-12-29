@@ -4,6 +4,11 @@ import tempfile, os, shutil, subprocess as sp, zipfile, secrets, sys
 here = Path(__file__).resolve().parent
 src = here.parents[2]/'TMessagesProj/src/main'
 java = src/'java/org/telegram'
+if len(sys.argv) != 3:
+    raise SystemExit('Usage: python build.py output.apk transition.100gram')
+plugin = Path(sys.argv[2]).resolve()
+if plugin.suffix != '.100gram' or not plugin.is_file() or not 0 < plugin.stat().st_size <= 65536:
+    raise SystemExit('Choose a .100gram transition document up to 64 KiB')
 sdk = Path(os.environ['ANDROID_HOME'])
 bt = sdk/'build-tools/36.0.0'
 jar = sdk/'platforms/android-36/android.jar'
@@ -38,7 +43,7 @@ with tempfile.TemporaryDirectory() as td:
     run(bt/('aapt2'+exe),'link','-I',jar,'--manifest',here/'AndroidManifest.xml','-o',tmp/'base.apk')
     with zipfile.ZipFile(tmp/'base.apk','a') as z:
         z.write(dex/'classes.dex','classes.dex')
-        z.write(src/'assets/hundredgram/TabBlur.100gram','assets/TabBlur.100gram')
+        z.write(plugin, 'assets/transition.100gram')
     run(bt/('zipalign'+exe),'-f','4',tmp/'base.apk',tmp/'aligned.apk')
     os.environ['PREVIEW_PASS']=secrets.token_urlsafe(24)
     run('keytool','-genkeypair','-keystore',tmp/'test.p12','-alias','preview','-storepass:env','PREVIEW_PASS','-keyalg','RSA','-validity','365','-dname','CN=TabBlur Preview')

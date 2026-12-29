@@ -501,11 +501,9 @@ public final class PluginManagerActivity extends Activity {
         }, getString(R.string.hg_file_source), R.string.hg_error_import);
     }
     private void example() {
-        final String[] assets = {"hundredgram/TabBlur-Classic.100gram", "hundredgram/welcome.100gram",
-                "hundredgram/quick-replies.100gram", "hundredgram/Mint.100gram", "hundredgram/QuickNote.100gram"};
+        final String[] assets = {"hundredgram/welcome.100gram", "hundredgram/quick-replies.100gram"};
         new AlertDialog.Builder(this).setTitle(R.string.hg_sample)
-                .setItems(new String[]{getString(R.string.hg_classic), "Welcome · ui.card", "Quick replies · draft.snippet",
-                        "Mint · ui.theme", "QuickNote · chat.tool"}, (dialog, i) ->
+                .setItems(new String[]{"Welcome · ui.card", "Quick replies · draft.snippet"}, (dialog, i) ->
                     prepare(() -> bounded(getAssets().open(assets[i])), getString(R.string.hg_sample_source), R.string.hg_error_import))
                 .setNegativeButton(android.R.string.cancel, null).show();
     }

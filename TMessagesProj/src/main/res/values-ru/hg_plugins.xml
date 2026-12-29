@@ -65,5 +65,4 @@
     <string name="hg_tool_input">Введи текст для обработки</string>
     <string name="hg_tool_preview">Предпросмотр</string>
     <string name="hg_tool_size">Результат должен содержать от 1 до 4096 символов</string>
-    <string name="hg_classic">Плавные переходы · TabBlur Classic</string>
 </resources>

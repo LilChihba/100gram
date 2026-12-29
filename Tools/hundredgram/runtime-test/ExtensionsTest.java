@@ -18,10 +18,19 @@ public final class ExtensionsTest {
         catch (IOException expected) { checks++; }
     }
 
+    // Exercise the document contract without bundling or downloading third-party plugins.
+    private static String fixture(String capabilities, String options) {
+        return "{\"schemaVersion\": 2, \"id\": \"test.fixture\", \"version\": 2, " +
+                "\"name\": \"Test\", \"description\": \"Fixture\", \"capabilities\": [" +
+                capabilities + "], " + options + "}";
+    }
+
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);
         PluginStore store = new PluginStore(dir);
-        String json = new String(Files.readAllBytes(new File(args[1], "TabBlur.100gram").toPath()), StandardCharsets.UTF_8);
+        String json = fixture("\"ui.tabBlur\", \"ui.motion\"",
+                "\"ui.tabBlur\": {\"radiusDp\": \"12\", \"style\": \"frosted\"}, " +
+                "\"ui.motion\": {\"durationMs\": \"380\"}");
         PluginStore.Spec blur = store.preview(utf8(json));
         check(!blur.enabled && blur.extensions.get("ui.tabBlur").get("radiusDp").equals("12"));
         reject(store, json.replace("Version\": 2", "Version\": 1"));
@@ -37,11 +46,14 @@ public final class ExtensionsTest {
         reject(store, json.replace("\"380\"", "\"801\""));
         reject(store, json.replace("\"12\"", "\"12\", \"radiusDp\":\"3\""));
         reject(store, json.replace("\"radiusDp\"", "\"radius\""));
-        for (String file : Arrays.asList("Mint","QuickNote","welcome","quick-replies")) {
-            String sample = new String(Files.readAllBytes(new File(args[1], file+".100gram").toPath()), StandardCharsets.UTF_8);
-            check(!store.preview(utf8(sample)).enabled);
-            if ("Mint".equals(file)) reject(store, sample.replace("#28B99D", "#FFFFFF00"));
-            if ("QuickNote".equals(file)) reject(store, sample.replace("{input}", "{draft}"));
+        String theme = fixture("\"ui.theme\"", "\"ui.theme\": {\"glass_tabSelected\": \"#123456\"}");
+        check(!store.preview(utf8(theme)).enabled);
+        reject(store, theme.replace("#123456", "#FFFFFF00"));
+        String tool = fixture("\"chat.tool\"", "\"chat.tool\": {\"title\": \"Test\", \"format\": \"{input}\"}");
+        check(!store.preview(utf8(tool)).enabled);
+        reject(store, tool.replace("{input}", "{draft}"));
+        for (String file : Arrays.asList("welcome", "quick-replies")) {
+            check(!store.preview(Files.readAllBytes(new File(args[1], file+".100gram").toPath())).enabled);
         }
         check(PluginExtensions.render("{input} {time} {upper} {lower} {length} {date}", "ПрИвЕт", "01", "12")
                 .equals("ПрИвЕт 12 ПРИВЕТ привет 6 01"));
@@ -74,7 +86,8 @@ public final class ExtensionsTest {
         check(store.activeExtensions().isEmpty());
         store.setSafeMode(false);
         check(store.activeExtensions().size() == 1);
-        byte[] v3 = Files.readAllBytes(new File(args[1], "TabBlur-Classic.100gram").toPath());
+        byte[] v3 = utf8(classic.replace("\"version\": 1", "\"version\": 3")
+                .replace("\"12\"", "\"10\"").replace("\"380\"", "\"320\""));
         store.install(v3);
         check(store.activeExtensions().isEmpty());
         check(store.list().size() == 1 && store.list().get(0).version == 3);
