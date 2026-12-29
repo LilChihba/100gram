@@ -44,7 +44,7 @@ public final class PluginStoreTest {
     private static void schema(PluginStore store) throws Exception {
         String good = doc("demo.app", 1), shortId = "\"demo.app\"";
         PluginStore.Spec p = store.preview(utf8(good));
-        check(p.id.equals("demo.app") && p.name.equals("Demo 🧩") && p.version == 1 && !p.enabled);
+        check(p.id.equals("demo.app") && p.name.equals("Demo 🧩") && p.version.toString().equals("1.0.0") && !p.enabled);
         check(p.capabilities.equals(Arrays.asList("ui.card")) && p.snippets.isEmpty());
         check(p.cards.size() == 1 && p.cards.get(0).text.equals("Привет, 100gram!"));
         check(p.digest.matches("[0-9a-f]{64}"));
@@ -56,7 +56,7 @@ public final class PluginStoreTest {
         for (String n : new String[]{"0", "-1", "01", "2147483648", "1.0", "1e2", "\"1\"", "null"}) {
             rejectsString(store, good.replace("\"version\":1", "\"version\":" + n));
         }
-        check(store.preview(utf8(doc("demo.app", Integer.MAX_VALUE))).version == Integer.MAX_VALUE);
+        check(store.preview(utf8(doc("demo.app", Integer.MAX_VALUE))).version.major == Integer.MAX_VALUE);
         rejectsString(store, good.replace("\"schemaVersion\":1", "\"schemaVersion\":2"));
         rejectsString(store, good.replace("\"schemaVersion\":1,", ""));
         rejectsString(store, good.replace("\"cards\":" + CARD_LIST, "\"unrecognized\":[]"));
@@ -98,7 +98,7 @@ public final class PluginStoreTest {
         rejects(() -> store.preview(new byte[0]));
         byte[] exact = Arrays.copyOf(utf8(good), PluginStore.MAX_BYTES);
         Arrays.fill(exact, utf8(good).length, exact.length, (byte)' ');
-        check(store.preview(exact).version == 1);
+        check(store.preview(exact).version.toString().equals("1.0.0"));
         rejects(() -> store.preview(Arrays.copyOf(exact, exact.length + 1)));
     }
 
@@ -136,13 +136,54 @@ public final class PluginStoreTest {
         rejects(() -> s.remove("unknown"));
     }
 
+    private static void metadata(File dir) throws Exception {
+        PluginStore store = new PluginStore(dir);
+        String legacy = doc("meta.test", 1);
+        String base = legacy.replace("\"version\":1", "\"version\":\"1.0.0\"");
+        for (String invalid : new String[]{"1.2", "1.0.0.0", "1.0.-1", "1.02.0", "1.2.", "v1.0.0",
+                "1.0.0-beta", "2147483648.1.1", "0.0.2147483648"}) {
+            rejectsString(store, base.replace("1.0.0", invalid));
+        }
+        check(store.preview(utf8(base.replace("1.0.0", "0.1.0"))).version.major == 0);
+        String png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        String plugin = base.replace("1.0.0", "1.9.9").replace("\"id\":",
+                "\"author\":\"@Test\",\"icon\":\"" + png + "\",\"id\":");
+        rejectsString(store, plugin.replace(png, "https://example.org/icon.png"));
+        rejectsString(store, plugin.replace(png, "data:image/png;base64,??"));
+        rejectsString(store, plugin.replace(png, "data:image/png;base64,SGVsbG8="));
+        rejectsString(store, plugin.replace("@Test", "a\\nb"));
+        rejectsString(store, plugin.replace("@Test", repeat("A", 81)));
+        rejectsString(store, plugin.replace("\"author\":", "\"author\":\"first\",\"author\":"));
+        rejectsString(store, plugin.replace("\"version\":\"1.9.9\",", ""));
+        byte[] image = store.preview(utf8(plugin)).iconPng();
+        image[18] = 1; // 257 x 1
+        rejectsString(store, plugin.replace(png, "data:image/png;base64," +
+                java.util.Base64.getEncoder().encodeToString(image)));
+        store.install(utf8(legacy));
+        check(!store.list().get(0).hasIcon() && store.list().get(0).author == null);
+        rejects(() -> store.install(utf8(base)));
+        store.install(utf8(plugin));
+        store.setEnabled("meta.test", true);
+        PluginStore.Spec read = new PluginStore(dir).list().get(0);
+        check(read.enabled && read.author.equals("@Test") && read.hasIcon());
+        read.iconPng()[0] = 0;
+        check(read.iconPng()[0] == (byte)0x89);
+        store.install(utf8(plugin.replace("1.9.9", "1.10.0")));
+        rejects(() -> store.install(utf8(plugin)));
+        rejects(() -> store.install(utf8(legacy)));
+        store.install(utf8(plugin.replace("1.9.9", "1.10.1")));
+        check(store.list().get(0).version.toString().equals("1.10.1"));
+        store.install(utf8(doc("meta.test", 2)));
+        check(!store.list().get(0).hasIcon() && store.list().get(0).version.major == 2);
+    }
+
     private static void storage(Path base) throws Exception {
         PluginStore s = new PluginStore(base.resolve("count").toFile());
         for (int i = 0; i < PluginStore.MAX_PLUGINS; i++) s.install(utf8(doc("p" + (100 + i), 1)));
         check(s.list().size() == PluginStore.MAX_PLUGINS);
         rejects(() -> s.install(utf8(doc("one.more", 1))));
         s.install(utf8(doc("p100", 2)));
-        check(s.list().get(0).version == 2);
+        check(s.list().get(0).version.toString().equals("2.0.0"));
         PluginStore large = new PluginStore(base.resolve("bytes").toFile());
         for (int i = 0; i < PluginStore.MAX_TOTAL_BYTES / PluginStore.MAX_BYTES; i++) {
             byte[] raw = utf8(doc("q" + (100 + i), 1)), bytes = Arrays.copyOf(raw, PluginStore.MAX_BYTES);
@@ -193,6 +234,7 @@ public final class PluginStoreTest {
         Path base = new File(args[0]).toPath();
         schema(new PluginStore(base.resolve("parse").toFile()));
         lifecycle(base.resolve("lifecycle").toFile());
+        metadata(base.resolve("metadata").toFile());
         storage(base);
         concurrency(base.resolve("threads").toFile());
         System.out.println("100gram core: " + assertions + " checks passed");

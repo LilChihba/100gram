@@ -77,7 +77,7 @@ for bucket in ("values", "values-ru"):
     assert len(set(keys)) == len(keys)
     assert all(v.text for v in strings)
     visible = {v.get("name"): v.text for v in strings}
-    for key in ("hg_entry", "hg_kicker", "hg_sample_source", "hg_format"):
+    for key in ("hg_entry", "hg_kicker", "hg_format"):
         assert "100Gram" in visible[key] and "100gram" not in visible[key] and "100GRAM" not in visible[key]
     draft = {v.get("name"): v.text for v in ET.parse(src / f"res/{bucket}/hundredgram_drafts.xml").getroot()}
     for key in ("HundredDraftTitle", "HundredDraftEmpty"):
@@ -92,8 +92,10 @@ assert "PluginDownload.fetch(value)" in manager and "store.preview(data)" in man
 assert "store.install(candidate.bytes)" in manager
 assert "store.setEnabled(" in manager and "store.setSafeMode(" in manager
 assert "store.remove(" in manager and "store.activeCards()" in manager
-assert "DraftPicker.show(this" in manager
-assert "DraftPicker.insertAtCursor(trial, value)" in manager and "trial.setSaveEnabled(false)" in manager
+assert not any(x in manager for x in ("DraftPicker", "scratchpad", "hg_sample", "hg_try_draft", "getAssets()"))
+assert "R.string.plugin_ui_manage" in manager and "R.string.plugin_ui_installed" in manager
+assert "showPlugin(spec)" in manager and "for (Setting setting : spec.settings)" in manager
+assert "store.configure(spec, checked, values)" in manager
 assert not any(x in manager for x in ("addJavascriptInterface", "WebView(", "DexClassLoader", "MessagesController", "ConnectionsManager", "MANAGE_EXTERNAL_STORAGE", "takePersistableUriPermission"))
 ET.parse(src / "res/drawable/hg_plugin_mark.xml")
 print("100gram manager integration contract passed: authenticated-only two-row hub, private manager, EN/RU resources, SAF/link review and local-only effects.")

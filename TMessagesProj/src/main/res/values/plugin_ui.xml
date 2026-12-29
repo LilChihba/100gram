@@ -3,6 +3,7 @@
     <string name="plugin_ui_title">Plugins</string>
     <string name="plugin_ui_engine">Enable plugin system</string>
     <string name="plugin_ui_about_title">About plugins</string>
-    <string name="plugin_ui_pause_help">Turning the switch off pauses cards and draft snippets. Installed plugins and their settings stay on this device. You can still manage files while paused.</string>
-    <string name="plugin_ui_manage_paused">Manage plugins</string>
+    <string name="plugin_ui_pause_help">Turning the system off pauses all effects. You can still install and configure plugins. Their individual switches keep their state.</string>
+    <string name="plugin_ui_manage">Manage</string>
+    <string name="plugin_ui_installed">Installed</string>
 </resources>

@@ -8,8 +8,11 @@ import android.content.Intent;
 import android.content.pm.ProviderInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -26,11 +29,13 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,16 +43,20 @@ import android.widget.Toast;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.hundredgram.PluginDownload;
-import org.telegram.messenger.hundredgram.DraftPicker;
+import org.telegram.messenger.hundredgram.PluginExtensions;
+import org.telegram.messenger.hundredgram.PluginExtensions.Setting;
 import org.telegram.messenger.hundredgram.PluginStore;
+import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.HundredGramGraphitePalette;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -65,12 +74,11 @@ public final class PluginManagerActivity extends Activity {
     private int bg, panel, ink, soft, separator, ripple;
     private State currentState;
     private EngineRow engine;
-    private EditText scratchpad;
-    private String scratchText = "";
-    private int scratchCursor;
-    private boolean showPausedTools, rtl;
+    private boolean installed, rtl;
+    private Button manageTab, installedTab;
+    private View manageLine, installedLine;
+    private int accent;
     private int switchAccent, danger;
-    private List<PluginStore.Spec> known = new ArrayList<>();
 
     public static void open(Activity owner) {
         if (owner != null && !owner.isFinishing()) {
@@ -110,6 +118,7 @@ public final class PluginManagerActivity extends Activity {
         separator = night ? 0xFF37373D : 0xFFE0E0E6;
         rtl = LocaleController.isRTL || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         switchAccent = Theme.getColor(Theme.key_switchTrackChecked);
+        accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText);
         danger = night ? 0xFFFF8580 : 0xFFB2222B;
         ripple = night ? 0x2EFFFFFF : 0x18000000;
         // File/server themes, alternate built-in accents and customized wallpaper retain native colors.
@@ -172,16 +181,66 @@ public final class PluginManagerActivity extends Activity {
         bar.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1));
         if (!rtl) bar.addView(spinner, new LinearLayout.LayoutParams(dp(20), dp(20)));
         bar.addView(rtl ? back : info, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        installed = state != null && state.getBoolean("installed");
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        manageTab = tab(R.string.plugin_ui_manage, false);
+        installedTab = tab(R.string.plugin_ui_installed, true);
+        manageLine = new View(this);
+        installedLine = new View(this);
+        addTab(tabs, rtl ? installedTab : manageTab, rtl ? installedLine : manageLine);
+        addTab(tabs, rtl ? manageTab : installedTab, rtl ? manageLine : installedLine);
+        outer.addView(tabs, new LinearLayout.LayoutParams(MATCH, WRAP));
+        divider(outer, 0);
+        updateTabs();
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         body = new LinearLayout(this);
-        body.setPadding(dp(12), dp(4), dp(12), dp(28));
+        body.setPadding(dp(12), dp(10), dp(12), dp(28));
         body.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(body);
         outer.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
         setContentView(outer);
         outer.requestApplyInsets();
         reload();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("installed", installed);
+    }
+
+    private Button tab(int title, boolean target) {
+        Button tab = button(getString(title), () -> {
+            if (installed == target || currentState == null) return;
+            installed = target;
+            scroll.scrollTo(0, 0);
+            render(currentState);
+        });
+        tab.setGravity(Gravity.CENTER);
+        tab.setPadding(dp(4), dp(8), dp(4), dp(8));
+        tab.setTextSize(15);
+        return tab;
+    }
+
+    private void addTab(LinearLayout tabs, Button tab, View line) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(tab, new LinearLayout.LayoutParams(MATCH, WRAP));
+        line.setBackground(shape(accent, 2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, dp(3));
+        lp.leftMargin = lp.rightMargin = dp(24);
+        column.addView(line, lp);
+        tabs.addView(column, new LinearLayout.LayoutParams(0, WRAP, 1));
+    }
+
+    private void updateTabs() {
+        manageTab.setSelected(!installed);
+        installedTab.setSelected(installed);
+        manageTab.setTextColor(installed ? soft : accent);
+        installedTab.setTextColor(installed ? accent : soft);
+        manageLine.setVisibility(installed ? View.INVISIBLE : View.VISIBLE);
+        installedLine.setVisibility(installed ? View.VISIBLE : View.INVISIBLE);
     }
 
     @Override protected void onDestroy() {
@@ -220,6 +279,7 @@ public final class PluginManagerActivity extends Activity {
                         body.addView(label(getString(error), 16, ink, false));
                         addAction(body, R.string.hg_retry, this::reload);
                     }
+                    if (currentState != null && error == R.string.hg_error_change) render(currentState);
                     message(error);
                 });
             }
@@ -229,12 +289,23 @@ public final class PluginManagerActivity extends Activity {
         new AlertDialog.Builder(this).setMessage(id).setPositiveButton(android.R.string.ok, null).show();
     }
 
+    /** Decode off the main thread, after the document reader has bounded the PNG dimensions. */
+    private static Bitmap decodeIcon(PluginStore.Spec spec) {
+        byte[] png = spec.iconPng();
+        return png == null ? null : BitmapFactory.decodeByteArray(png, 0, png.length);
+    }
+
     private static final class State {
         final List<PluginStore.Spec> specs;
+        final Map<String,Bitmap> icons = new HashMap<>();
         final List<PluginStore.Card> cards;
         final boolean safe;
         State(List<PluginStore.Spec> specs, List<PluginStore.Card> cards, boolean safe) {
             this.specs = specs; this.cards = cards; this.safe = safe;
+            for (PluginStore.Spec spec : specs) {
+                Bitmap bitmap = decodeIcon(spec);
+                if (bitmap != null) icons.put(spec.id, bitmap);
+            }
         }
     }
     private void reload() {
@@ -244,11 +315,18 @@ public final class PluginManagerActivity extends Activity {
         }, this::render, R.string.hg_error_read);
     }
     private void mutate(Change job) {
+        mutate(job, false);
+    }
+    private void mutate(Change job, boolean showInstalled) {
         runJob(() -> {
             job.run();
             PluginRuntime.reload(getApplicationContext());
             return true;
         }, ok -> {
+            if (showInstalled) {
+                installed = true;
+                scroll.scrollTo(0, 0);
+            }
             Toast.makeText(this, R.string.hg_changed, Toast.LENGTH_SHORT).show();
             reload();
         }, R.string.hg_error_change);
@@ -272,22 +350,24 @@ public final class PluginManagerActivity extends Activity {
         b.setOnClickListener(v -> { if (!busy) action.run(); });
         return b;
     }
+    private void divider(LinearLayout owner, int inset) {
+        View line = new View(this);
+        line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        line.setBackgroundColor(separator);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, 1);
+        if (rtl) lp.rightMargin = dp(inset); else lp.leftMargin = dp(inset);
+        owner.addView(line, lp);
+    }
     private void addAction(LinearLayout owner, int res, Runnable action) {
-        if (owner.getChildCount() != 0) {
-            View line = new View(this);
-            line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            line.setBackgroundColor(separator);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, 1);
-            if (rtl) lp.rightMargin = dp(16); else lp.leftMargin = dp(16);
-            owner.addView(line, lp);
-        }
+        if (owner.getChildCount() != 0) divider(owner, 16);
         Button b = button(getString(res), action);
         int icon = res == R.string.hg_file ? R.drawable.msg_addfolder :
                 res == R.string.hg_link ? R.drawable.msg_link :
-                res == R.string.hg_sample ? R.drawable.msg_fave : 0;
+                res == R.string.hg_detail ? R.drawable.msg_info :
+                res == R.string.hg_remove ? R.drawable.msg_delete : 0;
         if (icon != 0) {
             b.setCompoundDrawablesWithIntrinsicBounds(rtl ? 0 : icon, 0, rtl ? icon : 0, 0);
-            b.setCompoundDrawableTintList(ColorStateList.valueOf(soft));
+            b.setCompoundDrawableTintList(ColorStateList.valueOf(res == R.string.hg_remove ? danger : accent));
             b.setCompoundDrawablePadding(dp(12));
         }
         if (res == R.string.hg_remove) b.setTextColor(danger);
@@ -313,7 +393,8 @@ public final class PluginManagerActivity extends Activity {
         button.setOnClickListener(v -> click.run());
         return button;
     }
-    private LinearLayout box() {
+    private LinearLayout box() { return box(body); }
+    private LinearLayout box(LinearLayout parent) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(0, dp(4), 0, dp(4));
@@ -321,7 +402,7 @@ public final class PluginManagerActivity extends Activity {
         c.setClipToOutline(true);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(MATCH, WRAP);
         p.bottomMargin = dp(8);
-        body.addView(c, p);
+        parent.addView(c, p);
         return c;
     }
     private void text(LinearLayout target, String value, int size, int color, boolean bold) {
@@ -336,6 +417,26 @@ public final class PluginManagerActivity extends Activity {
         body.addView(t);
     }
 
+    private Switch toggle(boolean enabled) {
+        Switch indicator = new Switch(this);
+        indicator.setShowText(false);
+        indicator.setChecked(enabled);
+        indicator.setMinHeight(dp(48));
+        indicator.setMinimumWidth(dp(48));
+        GradientDrawable track = shape(soft, 12);
+        track.setSize(dp(44), dp(24));
+        indicator.setTrackDrawable(track);
+        indicator.setTrackTintList(new ColorStateList(new int[][] { { android.R.attr.state_checked }, {} },
+                new int[] { switchAccent, (soft & 0x00ffffff) | 0x77000000 }));
+        GradientDrawable thumb = shape(Color.WHITE, 10);
+        thumb.setSize(dp(20), dp(20));
+        indicator.setThumbDrawable(new InsetDrawable(thumb, dp(2)));
+        indicator.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+        indicator.setSplitTrack(false);
+        if (rtl) indicator.setScaleX(-1f);
+        return indicator;
+    }
+
     /** Single native switch semantic for touch, keyboard and accessibility. Manual physical ordering is
      * needed here because the upstream manifest opts out of Android's global RTL mirroring. */
     private final class EngineRow extends LinearLayout {
@@ -347,9 +448,9 @@ public final class PluginManagerActivity extends Activity {
             setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
-            setPadding(dp(16), dp(8), dp(16), dp(8));
+            setPadding(dp(16), dp(4), dp(16), dp(4));
             setMinimumHeight(dp(56));
-            setBackground(surface(28));
+            setBackground(surface(18));
             setFocusable(true);
             setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
             setContentDescription(getString(R.string.plugin_ui_engine));
@@ -357,18 +458,10 @@ public final class PluginManagerActivity extends Activity {
             TextView caption = label(getString(R.string.plugin_ui_engine), 16, ink, false);
             caption.setPadding(rtl ? dp(12) : 0, 0, rtl ? 0 : dp(12), 0);
             caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            Switch indicator = new Switch(getContext());
-            indicator.setShowText(false);
-            indicator.setChecked(running);
+            Switch indicator = toggle(running);
             indicator.setClickable(false);
             indicator.setFocusable(false);
             indicator.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            int[][] states = new int[][] { { android.R.attr.state_checked }, {} };
-            indicator.setTrackTintList(new ColorStateList(states, new int[] { switchAccent, soft }));
-            indicator.setThumbTintList(new ColorStateList(states, new int[] {
-                    Theme.getColor(Theme.key_switchTrackBlueThumbChecked),
-                    Theme.getColor(Theme.key_switchTrackBlueThumb) }));
-            if (rtl) indicator.setScaleX(-1f);
             if (rtl) addView(indicator, new LinearLayout.LayoutParams(WRAP, WRAP));
             addView(caption, new LinearLayout.LayoutParams(0, WRAP, 1));
             if (!rtl) addView(indicator, new LinearLayout.LayoutParams(WRAP, WRAP));
@@ -392,90 +485,236 @@ public final class PluginManagerActivity extends Activity {
                 .setMessage(getString(R.string.hg_subtitle) + "\n\n" + getString(R.string.plugin_ui_pause_help)
                         + "\n\n" + getString(R.string.hg_format))
                 .setPositiveButton(android.R.string.ok, null);
-        // Management does not dispatch anything. Preserve access to it even with all effects paused.
-        if (!busy && currentState != null && currentState.safe && !showPausedTools) {
-            info.setNeutralButton(R.string.plugin_ui_manage_paused, (d, w) -> {
-                showPausedTools = true;
-                render(currentState);
-            });
-        }
         info.show();
     }
 
     private void render(State state) {
-        int position = scroll.getScrollY();
         boolean refocusEngine = engine != null && engine.hasFocus();
-        if (scratchpad != null) {
-            scratchText = scratchpad.getText().toString();
-            scratchCursor = Math.max(0, scratchpad.getSelectionEnd());
-            scratchpad = null;
-        }
+        engine = null;
         currentState = state;
-        known = state.specs;
+        updateTabs();
         body.removeAllViews();
-        final boolean running = !state.safe;
-        if (running) showPausedTools = false;
-        engine = new EngineRow(running);
-        body.addView(engine, new LinearLayout.LayoutParams(MATCH, WRAP));
-        if (refocusEngine) engine.requestFocus();
-        if (!running && !showPausedTools) {
-            scroll.scrollTo(0, 0);
+        if (installed) {
+            renderInstalled(state);
             return;
         }
+        engine = new EngineRow(!state.safe);
+        body.addView(engine, new LinearLayout.LayoutParams(MATCH, WRAP));
+        if (refocusEngine) engine.requestFocus();
         section(R.string.hg_import_title);
         LinearLayout actions = box();
         addAction(actions, R.string.hg_file, this::choose);
         addAction(actions, R.string.hg_link, this::link);
-        addAction(actions, R.string.hg_sample, this::example);
-        text(actions, getString(R.string.hg_format), 13, soft, false);
-        section(R.string.hg_draft_label);
-        LinearLayout draft = box();
-        final EditText trial = new EditText(this);
-        trial.setHint(R.string.hg_draft_hint);
-        scratchpad = trial;
-        trial.setText(scratchText);
-        trial.setSelection(Math.min(scratchCursor, trial.length()));
-        trial.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        trial.setMinLines(2); trial.setMaxLines(5);
-        trial.setTextColor(ink); trial.setHintTextColor(soft);
-        trial.setSaveEnabled(false);
-        trial.setFilters(new InputFilter[] { new InputFilter.LengthFilter(4096) });
-        draft.setFocusableInTouchMode(true); // Do not open the keyboard on activity launch.
-        LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(MATCH, WRAP);
-        field.setMarginStart(dp(14)); field.setMarginEnd(dp(14));
-        draft.addView(trial, field);
-        addAction(draft, R.string.hg_try_draft, () -> DraftPicker.show(this, new DraftPicker.Host() {
-            @Override public boolean active() { return alive() && !busy && trial.isAttachedToWindow(); }
-            @Override public void insert(String value) {
-                if (active()) DraftPicker.insertAtCursor(trial, value);
+        text(body, getString(R.string.hg_hint), 14, soft, false);
+        if (!state.safe && !state.cards.isEmpty()) {
+            section(R.string.hg_active_cards);
+            for (PluginStore.Card card : state.cards) {
+                LinearLayout row = box();
+                text(row, card.title, 17, ink, true);
+                text(row, card.text, 15, soft, false);
             }
-        }));
+        }
+    }
+
+    private ImageView icon(PluginStore.Spec spec, int size) {
+        ImageView icon = new ImageView(this);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        Bitmap bitmap = currentState.icons.get(spec.id);
+        if (bitmap != null) {
+            icon.setBackground(shape(Color.TRANSPARENT, Math.round(size * .26f)));
+            icon.setClipToOutline(true);
+            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            icon.setImageBitmap(bitmap);
+            return icon;
+        }
+        int symbol = R.drawable.hg_plugin_mark, start = 0xff9666fa, end = 0xff4930ae;
+        if (spec.extensions.containsKey(PluginExtensions.THEME)) {
+            symbol = R.drawable.msg_palette; start = 0xff27cbb0; end = 0xff087a80;
+        } else if (spec.extensions.containsKey(PluginExtensions.TOOL)) {
+            symbol = R.drawable.msg_edit; start = 0xffffb438; end = 0xffdd6714;
+        } else if (!spec.snippets.isEmpty()) {
+            symbol = R.drawable.menu_reply; start = 0xfff764b3; end = 0xffbc246c;
+        } else if (!spec.cards.isEmpty()) {
+            symbol = R.drawable.msg_fave; start = 0xff4bbaff; end = 0xff2251b9;
+        }
+        GradientDrawable tile = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{start, end});
+        tile.setCornerRadius(dp(size * .26f));
+        icon.setBackground(tile);
+        icon.setImageResource(symbol);
+        icon.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int padding = dp(size * .18f);
+        icon.setPadding(padding, padding, padding, padding);
+        return icon;
+    }
+
+    private LinearLayout row(View main, View control) {
+        LinearLayout row = new LinearLayout(this);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        if (rtl) row.addView(control, new LinearLayout.LayoutParams(WRAP, WRAP));
+        row.addView(main, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (!rtl) row.addView(control, new LinearLayout.LayoutParams(WRAP, WRAP));
+        return row;
+    }
+
+    private void renderInstalled(State state) {
         section(R.string.hg_installed);
-        if (state.specs.isEmpty()) text(box(), getString(R.string.hg_empty), 15, soft, false);
+        if (state.specs.isEmpty()) {
+            LinearLayout empty = box();
+            text(empty, getString(R.string.hg_empty), 16, soft, false);
+            addAction(empty, R.string.hg_import_title, () -> manageTab.performClick());
+            return;
+        }
+        if (state.safe) text(body, getString(R.string.hg_safe_active), 14, soft, false);
+        LinearLayout list = box();
         for (PluginStore.Spec spec : state.specs) {
-            LinearLayout row = box();
-            text(row, spec.name, 18, ink, true);
-            text(row, spec.id + " · v" + spec.version + " · " +
-                    getString(spec.enabled ? R.string.hg_enabled : R.string.hg_disabled), 13, soft, false);
-            text(row, spec.description, 14, ink, false);
-            addAction(row, R.string.hg_detail, () -> new AlertDialog.Builder(this)
-                    .setTitle(R.string.hg_detail).setMessage(metadata(spec, null))
-                    .setPositiveButton(android.R.string.ok, null).show());
-            addAction(row, spec.enabled ? R.string.hg_disable : R.string.hg_enable, () ->
-                    mutate(() -> store.setEnabled(spec.id, !spec.enabled)));
-            addAction(row, R.string.hg_remove, () -> new AlertDialog.Builder(this).setTitle(spec.name)
-                    .setMessage(R.string.hg_remove_confirm).setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.hg_remove, (d, w) -> mutate(() -> store.remove(spec.id))).show());
+            if (list.getChildCount() > 0) divider(list, 76);
+            LinearLayout title = new LinearLayout(this);
+            title.setOrientation(LinearLayout.VERTICAL);
+            title.setPadding(dp(14), 0, dp(10), 0);
+            TextView name = label(spec.name, 16, ink, true);
+            name.setMaxLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            title.addView(name);
+            title.addView(label("v" + spec.version, 14, soft, false));
+            LinearLayout summary = new LinearLayout(this);
+            summary.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            summary.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView image = icon(spec, 46);
+            if (!rtl) summary.addView(image, dp(46), dp(46));
+            summary.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1));
+            if (rtl) summary.addView(image, dp(46), dp(46));
+            Switch enabled = toggle(spec.enabled);
+            enabled.setContentDescription(getString(R.string.hg_toggle, spec.name));
+            enabled.setOnCheckedChangeListener((button, checked) -> {
+                if (checked == spec.enabled) return;
+                if (busy) button.setChecked(spec.enabled);
+                else mutate(() -> store.setEnabled(spec.id, checked));
+            });
+            LinearLayout card = row(summary, enabled);
+            card.setPadding(dp(16), dp(11), dp(16), dp(11));
+            card.setBackground(surface(0));
+            card.setFocusable(true);
+            card.setOnClickListener(v -> { if (!busy) showPlugin(spec); });
+            list.addView(card);
         }
-        section(R.string.hg_active_cards);
-        if (state.safe || state.cards.isEmpty()) {
-            text(box(), getString(state.safe ? R.string.hg_safe_active : R.string.hg_no_cards), 15, soft, false);
-        } else for (PluginStore.Card card : state.cards) {
-            LinearLayout row = box();
-            text(row, card.title, 17, ink, true);
-            text(row, card.text, 15, soft, false);
+    }
+
+    private void showPlugin(PluginStore.Spec spec) {
+        BottomSheet sheet = new BottomSheet(this, true);
+        sheet.setBackgroundColor(bg);
+        sheet.setCanDismissWithSwipe(false);
+        ScrollView viewport = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        content.setPadding(dp(12), 0, dp(12), dp(12));
+        viewport.addView(content);
+        FrameLayout top = new FrameLayout(this);
+        top.addView(icon(spec, 84), new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
+        top.addView(roundAction(R.drawable.ic_ab_close, R.string.hg_close, sheet::dismiss),
+                new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | (rtl ? Gravity.LEFT : Gravity.RIGHT)));
+        content.addView(top, new LinearLayout.LayoutParams(MATCH, dp(104)));
+        TextView name = label(spec.name, 22, ink, true);
+        name.setGravity(Gravity.CENTER);
+        content.addView(name);
+        String byline = spec.author != null ? spec.author : spec.id;
+        TextView version = label(byline + "  ·  v" + spec.version, 14, soft, false);
+        version.setGravity(Gravity.CENTER);
+        version.setPadding(0, dp(4), 0, dp(16));
+        content.addView(version);
+        if (currentState.safe) text(content, getString(R.string.hg_safe_active), 14, soft, false);
+        LinearLayout controls = box(content);
+        Switch enabled = toggle(spec.enabled);
+        enabled.setContentDescription(getString(R.string.hg_enabled));
+        TextView caption = label(getString(R.string.hg_enabled), 16, ink, false);
+        caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout power = row(caption, enabled);
+        power.setPadding(dp(16), 0, dp(16), 0);
+        power.setOnClickListener(v -> enabled.performClick());
+        controls.addView(power);
+        EnumMap<Setting,Integer> values = new EnumMap<>(Setting.class);
+        for (Setting setting : spec.settings) {
+            values.put(setting, setting.value(spec.extensions));
+            divider(controls, 16);
+            if (setting == Setting.STYLE) {
+                String[] choices = {getString(R.string.hg_classic), getString(R.string.hg_frosted)};
+                TextView selected = label(choices[values.get(setting)], 15, accent, false);
+                LinearLayout style = row(label(getString(R.string.hg_style), 16, ink, false), selected);
+                style.setMinimumHeight(dp(52));
+                style.setPadding(dp(16), dp(6), dp(16), dp(6));
+                style.setBackground(surface(0));
+                style.setFocusable(true);
+                style.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(R.string.hg_style)
+                        .setSingleChoiceItems(choices, values.get(setting), (dialog, index) -> {
+                            values.put(setting, index);
+                            selected.setText(choices[index]);
+                            dialog.dismiss();
+                        }).setNegativeButton(android.R.string.cancel, null).show());
+                controls.addView(style);
+            } else {
+                addSlider(controls, setting, values);
+            }
         }
-        scroll.post(() -> scroll.scrollTo(0, position));
+        if (spec.settings.isEmpty()) {
+            enabled.setOnCheckedChangeListener((v, checked) -> {
+                sheet.dismiss();
+                mutate(() -> store.setEnabled(spec.id, checked));
+            });
+        } else {
+            Button save = button(getString(R.string.hg_save), () -> {
+                boolean checked = enabled.isChecked();
+                sheet.dismiss();
+                mutate(() -> store.configure(spec, checked, values));
+            });
+            save.setGravity(Gravity.CENTER);
+            save.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
+            save.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple),
+                    shape(Theme.getColor(Theme.key_featuredStickers_addButton), 14), null));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            lp.topMargin = dp(6);
+            lp.bottomMargin = dp(14);
+            content.addView(save, lp);
+        }
+        LinearLayout actions = box(content);
+        addAction(actions, R.string.hg_detail, () -> new AlertDialog.Builder(this)
+                .setTitle(R.string.hg_detail).setMessage(metadata(spec, null))
+                .setPositiveButton(android.R.string.ok, null).show());
+        addAction(actions, R.string.hg_remove, () -> new AlertDialog.Builder(this).setTitle(spec.name)
+                .setMessage(R.string.hg_remove_confirm).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.hg_remove, (d, w) -> {
+                    sheet.dismiss();
+                    mutate(() -> store.remove(spec.id));
+                }).show());
+        sheet.setCustomView(viewport);
+        sheet.show();
+    }
+
+    private void addSlider(LinearLayout controls, Setting setting, EnumMap<Setting,Integer> values) {
+        boolean motion = setting == Setting.DURATION;
+        String title = getString(motion ? R.string.hg_duration : R.string.hg_radius);
+        int unit = motion ? R.string.hg_ms : R.string.hg_dp;
+        TextView value = label(getString(unit, values.get(setting)), 15, soft, false);
+        LinearLayout line = row(label(title, 16, ink, false), value);
+        line.setPadding(dp(16), dp(12), dp(16), 0);
+        controls.addView(line);
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(setting.max - setting.min);
+        slider.setProgress(values.get(setting) - setting.min);
+        slider.setProgressTintList(ColorStateList.valueOf(switchAccent));
+        slider.setThumbTintList(ColorStateList.valueOf(switchAccent));
+        slider.setContentDescription(title + ", " + value.getText());
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                values.put(setting, setting.min + progress);
+                value.setText(getString(unit, values.get(setting)));
+                bar.setContentDescription(title + ", " + value.getText());
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        controls.addView(slider, new LinearLayout.LayoutParams(MATCH, dp(48)));
     }
 
     private void choose() {
@@ -499,13 +738,6 @@ public final class PluginManagerActivity extends Activity {
                 throw new IOException("Own provider is not an import source");
             return bounded(getContentResolver().openInputStream(uri));
         }, getString(R.string.hg_file_source), R.string.hg_error_import);
-    }
-    private void example() {
-        final String[] assets = {"hundredgram/welcome.100gram", "hundredgram/quick-replies.100gram"};
-        new AlertDialog.Builder(this).setTitle(R.string.hg_sample)
-                .setItems(new String[]{"Welcome · ui.card", "Quick replies · draft.snippet"}, (dialog, i) ->
-                    prepare(() -> bounded(getAssets().open(assets[i])), getString(R.string.hg_sample_source), R.string.hg_error_import))
-                .setNegativeButton(android.R.string.cancel, null).show();
     }
     private void link() {
         LinearLayout wrapper = new LinearLayout(this); wrapper.setPadding(dp(24), dp(4), dp(24), 0);
@@ -534,8 +766,15 @@ public final class PluginManagerActivity extends Activity {
     }
 
     private static final class Candidate {
-        final byte[] bytes; final PluginStore.Spec spec;
-        Candidate(byte[] bytes, PluginStore.Spec spec) { this.bytes = bytes; this.spec = spec; }
+        final byte[] bytes;
+        final PluginStore.Spec spec;
+        final Bitmap icon;
+        Candidate(byte[] bytes, PluginStore.Spec spec) throws IOException {
+            this.bytes = bytes;
+            this.spec = spec;
+            this.icon = decodeIcon(spec);
+            if (icon == null && spec.hasIcon()) throw new IOException("Unreadable plugin icon");
+        }
     }
     private void prepare(Job<byte[]> source, String origin, int error) {
         runJob(source, data -> runJob(() -> {
@@ -547,6 +786,7 @@ public final class PluginManagerActivity extends Activity {
         StringBuilder text = new StringBuilder();
         text.append(spec.description).append("\n\nID: ").append(spec.id)
                 .append("\n").append(getString(R.string.hg_version)).append(": ").append(spec.version);
+        if (spec.author != null) text.append("\n").append(getString(R.string.hg_author)).append(": ").append(spec.author);
         if (origin != null) text.append("\n").append(getString(R.string.hg_from)).append(": ").append(origin);
         text.append("\n\n").append(getString(R.string.hg_permissions)).append(":");
         for (String cap : spec.capabilities) {
@@ -572,16 +812,18 @@ public final class PluginManagerActivity extends Activity {
             }
         }
         PluginStore.Spec previous = null;
-        for (PluginStore.Spec c : known) if (c.id.equals(candidate.spec.id)) { previous = c; break; }
+        for (PluginStore.Spec c : currentState.specs) if (c.id.equals(candidate.spec.id)) { previous = c; break; }
         String info = candidate.spec.name + "\n" + metadata(candidate.spec, origin) +
                 "\n\n" + getString(R.string.hg_untrusted);
-        if (previous != null) info += "\n\n" + getString(previous.version >= candidate.spec.version
+        boolean newer = previous == null || candidate.spec.version.compareTo(previous.version) > 0;
+        if (previous != null) info += "\n\n" + getString(!newer
                 ? R.string.hg_old : R.string.hg_update_hint);
         AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(R.string.hg_confirm).setMessage(info)
                 .setNegativeButton(android.R.string.cancel, null);
-        if (previous == null || candidate.spec.version > previous.version) {
+        if (candidate.icon != null) d.setIcon(new BitmapDrawable(getResources(), candidate.icon));
+        if (newer) {
             d.setPositiveButton(previous == null ? R.string.hg_install : R.string.hg_update,
-                    (dialog, w) -> mutate(() -> store.install(candidate.bytes))); // Same bytes as preview; never refetch.
+                    (dialog, w) -> mutate(() -> store.install(candidate.bytes), true)); // Same bytes as preview; never refetch.
         }
         d.show();
     }

@@ -50,13 +50,13 @@ def main():
     with zipfile.ZipFile(args.apk) as z:
         names = z.namelist()
         check(any(n.startswith("lib/arm64-v8a/") and n.endswith("/libtmessages.49.so") for n in names), "No native Telegram library")
-        check("assets/hundredgram/welcome.100gram" in names, "Missing sample plugin")
+        check(not any(name.endswith(".100gram") for name in names), "Unexpected bundled plugin")
         for n in names:
             check(not n.endswith((".jks",".keystore","google-services.json")), "Unexpected packaged configuration or keystore")
             if n.endswith((".so",".dex",".arsc",".xml",".json")):
                 data=z.read(n)
                 check(all(s not in data for s in denied), "Upstream application credential identifier found in APK")
-    print("Package, default label, ABI, signature, example, and no-upstream-config checks passed.")
+    print("Package, default label, ABI, signature, no bundled plugins, and no-upstream-config checks passed.")
     print("SHA256:",hashlib.sha256(args.apk.read_bytes()).hexdigest())
 
 if __name__ == "__main__":
