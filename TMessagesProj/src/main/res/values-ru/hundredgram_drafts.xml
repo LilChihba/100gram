@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HundredDraftTitle">Шаблоны 100Gram</string>
+    <string name="HundredDraftEmpty">Нет активных шаблонов. Установите и включите плагин 100Gram с шаблонами черновиков и отключите безопасный режим.</string>
+    <string name="HundredDraftInsert">Вставить в черновик</string>
+    <string name="HundredDraftUnavailable">Шаблон недоступен. Проверьте настройки плагинов.</string>
+</resources>

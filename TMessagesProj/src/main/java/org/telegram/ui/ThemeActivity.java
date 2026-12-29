@@ -1048,6 +1048,20 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
+    @Override
+    public void onThemeColorsChanged() {
+        super.onThemeColorsChanged();
+        // Sections own their card and backdrop paints. Invalidate the current list after the scoped
+        // provider changes, rather than installing opaque backgrounds on its recycled row views.
+        if (listView != null) {
+            listView.invalidate();
+        }
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -1207,7 +1221,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         FrameLayout frameLayout = new FrameLayout(context);
         fragmentView = frameLayout;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
         listView.setSectionsDrawBackground(true);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
@@ -2908,7 +2922,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        // Do not tint individual row backgrounds: BitmapSectionsItemDecoration draws the rounded
+        // cards with this screen's live resource provider, including while a global theme animates.
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 
@@ -3014,6 +3029,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         super.addThemeColorKeys(keys);
         keys.add(Theme.key_windowBackgroundWhiteBlackText);
         keys.add(Theme.key_windowBackgroundWhite);
+        keys.add(Theme.key_windowBackgroundGray);
         keys.add(Theme.key_chat_mediaSentCheck);
         keys.add(Theme.key_chat_outSentCheckReadSelected);
         keys.add(Theme.key_chat_outSentCheckRead);

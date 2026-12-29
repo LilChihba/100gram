@@ -250,17 +250,39 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     private boolean needUpdateBackupViewColor;
+    private boolean whiteInactiveIcon;
+    private boolean whiteInactiveText;
+
+    /** Home-tab-only icon override; real profile avatars keep their own colors. */
+    public void setWhiteInactiveIcon(boolean value) {
+        if (whiteInactiveIcon == value) return;
+        whiteInactiveIcon = value;
+        applyColors();
+        invalidate();
+    }
+
+    /** Optional label override for inactive home tabs only, without tinting the avatar. */
+    public void setWhiteInactiveText(boolean value) {
+        if (whiteInactiveText == value) return;
+        whiteInactiveText = value;
+        applyColors();
+        invalidate();
+    }
 
     private void applyColors() {
         final int color = ColorUtils.blendARGB(colorDefault, colorSelected, isSelectedAnimator.getFloatValue());
-        final int colorText = ColorUtils.blendARGB(colorDefault, colorSelectedText, isSelectedAnimator.getFloatValue());
+        final int colorText = ColorUtils.blendARGB(whiteInactiveText ? Color.WHITE : colorDefault,
+                colorSelectedText, isSelectedAnimator.getFloatValue());
 
         final PorterDuffColorFilter filter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
         if (backupImageView != null && needUpdateBackupViewColor) {
             backupImageView.setColorFilter(filter);
             backupImageView.invalidate();
         }
-        imageView.setColorFilter(filter);
+        final int iconColor = whiteInactiveIcon
+                ? ColorUtils.blendARGB(Color.WHITE, colorSelected, isSelectedAnimator.getFloatValue())
+                : color;
+        imageView.setColorFilter(iconColor == color ? filter : new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
         textView.setTextColor(colorText);
     }
 
@@ -484,6 +506,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public static GlassTabView createAvatar(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
+        tab.resourcesProvider = resourcesProvider;
         tab.textView.setText(LocaleController.getString(stringRes));
         tab.imageView.setVisibility(GONE);
 

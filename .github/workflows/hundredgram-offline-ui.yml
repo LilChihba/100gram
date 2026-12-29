@@ -1,0 +1,153 @@
+name: 100gram offline Android UI
+on:
+  push:
+    branches: [integration/ui-shell-v2, integration/ui-polish-v3]
+    paths:
+      - 'TMessagesProj/**'
+      - 'TMessagesProj_*/**'
+      - 'buildSrc/**'
+      - 'gradle/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - 'gradlew'
+      - '.gitmodules'
+      - '.github/workflows/hundredgram-offline-ui.yml'
+      - 'Tools/hundredgram/ui-shell-qa/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hg-offline-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    if: github.repository == 'LilChihba/100gram'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 165
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Pinned native source + runner disk
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h .
+          git submodule update --init --recursive --depth=1 --jobs=4
+          if git submodule status --recursive | grep -Eq '^[-+U]'; then echo 'Missing or mismatched native checkout'; exit 1; fi
+      - name: Install build dependencies (public SDK only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkbin="$sdk/cmdline-tools/latest/bin"
+          if [[ ! -x "$sdkbin/sdkmanager" ]]; then sdkbin=$(dirname "$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit)"); fi
+          test -x "$sdkbin/sdkmanager"
+          export JAVA_HOME="$JAVA_HOME_17_X64"; export PATH="$JAVA_HOME/bin:$sdkbin:$sdk/platform-tools:$PATH"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "$sdkbin" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          for tool in platforms\;android-36 build-tools\;36.0.0 cmake\;3.22.1 ndk\;27.2.12479018; do
+            sdkmanager --install "$tool"
+          done
+      - name: Compile and sign independent component probe (disposable lab key)
+        shell: bash
+        run: bash Tools/hundredgram/ui-shell-qa/build-component-probe.sh --compile
+      - name: Build x86_64 Plugin Lab (fresh runner debug key; never upload APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset HUNDREDGRAM_API_ID HUNDREDGRAM_API_HASH HUNDREDGRAM_FIREBASE_JSON
+          bash gradlew --no-daemon --max-workers=3 :TMessagesProj_AppStandalone:assembleAfatDebug -PhundredgramAbi=x86_64
+          mapfile -t apk < <(find TMessagesProj_AppStandalone/build/outputs/apk/afat/debug -type f -name '*.apk')
+          [[ ${#apk[@]} -eq 1 ]]
+          echo "HG_LAB_APK=$PWD/${apk[0]}" >> "$GITHUB_ENV"
+          df -h .
+      - name: Disposable offline emulator (no login or user data)
+        shell: bash
+        timeout-minutes: 70
+        env:
+          PREVIOUS_PUSH_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          export HG_UI_SUITE=all
+          # Recheck ONLY missing v3 stages after prior real run 52323992060.
+          # Four previously passed stages are reused solely if the merge changes
+          # offline QA harness/workflow files and zero product source/asset files.
+          if [[ "$GITHUB_REF_NAME" == integration/ui-polish-v3 && "$PREVIOUS_PUSH_SHA" == e9f18a5de17ddd1b47ac1b859ecd69188ec6ab88 ]]; then
+            if git cat-file -e "$PREVIOUS_PUSH_SHA^{commit}" &&
+               changed="$(git diff --name-only "$PREVIOUS_PUSH_SHA" HEAD)" && [[ -n "$changed" ]] &&
+               ! grep -Ev '^(\.github/workflows/hundredgram-offline-ui\.yml|Tools/hundredgram/ui-shell-qa/[^/]+)$' <<<"$changed"; then
+              export HG_UI_SUITE=v3-recheck
+              echo 'Exact QA-only recheck of missing scenarios; previous successful scenarios from run 52323992060.'
+            fi
+          fi
+          bash Tools/hundredgram/ui-shell-qa/ci-emulator.sh
+      - name: Upload only allowlisted synthetic UI screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: synthetic-ui-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/hg-ui/onboarding.png
+            ${{ runner.temp }}/hg-ui/phone.png
+            ${{ runner.temp }}/hg-ui/tabs.png
+            ${{ runner.temp }}/hg-ui/contacts.png
+            ${{ runner.temp }}/hg-ui/contacts-dark.png
+            ${{ runner.temp }}/hg-ui/contacts-light.png
+            ${{ runner.temp }}/hg-ui/contacts-custom.png
+            ${{ runner.temp }}/hg-ui/hub.png
+            ${{ runner.temp }}/hg-ui/appearance.png
+            ${{ runner.temp }}/hg-ui/plugins.png
+            ${{ runner.temp }}/hg-ui/chats-title-offline.png
+            ${{ runner.temp }}/hg-ui/component-ltr.png
+            ${{ runner.temp }}/hg-ui/component-rtl-large.png
+            ${{ runner.temp }}/hg-ui/component-narrow-large.png
+            ${{ runner.temp }}/hg-ui/component-music.png
+            ${{ runner.temp }}/hg-ui/chats-light.png
+            ${{ runner.temp }}/hg-ui/chats-dark.png
+            ${{ runner.temp }}/hg-ui/chats-custom.png
+            ${{ runner.temp }}/hg-ui/search-light.png
+            ${{ runner.temp }}/hg-ui/search-dark.png
+            ${{ runner.temp }}/hg-ui/search-custom.png
+            ${{ runner.temp }}/hg-ui/profile-light.png
+            ${{ runner.temp }}/hg-ui/settings-light.png
+            ${{ runner.temp }}/hg-ui/hub-light.png
+            ${{ runner.temp }}/hg-ui/plugins-light.png
+            ${{ runner.temp }}/hg-ui/profile-dark.png
+            ${{ runner.temp }}/hg-ui/settings-dark.png
+            ${{ runner.temp }}/hg-ui/hub-dark.png
+            ${{ runner.temp }}/hg-ui/plugins-dark.png
+            ${{ runner.temp }}/hg-ui/profile-custom.png
+            ${{ runner.temp }}/hg-ui/settings-custom.png
+            ${{ runner.temp }}/hg-ui/hub-custom.png
+            ${{ runner.temp }}/hg-ui/plugins-custom.png
+            ${{ runner.temp }}/hg-ui/hub-large.png
+            ${{ runner.temp }}/hg-ui/hub-rtl.png
+            ${{ runner.temp }}/hg-ui/profile-empty.png
+            ${{ runner.temp }}/hg-ui/profile-music.png
+            ${{ runner.temp }}/hg-ui/profile-date.png
+            ${{ runner.temp }}/hg-ui/profile-date-unavailable.png
+            ${{ runner.temp }}/hg-ui/profile-estimated.png
+            ${{ runner.temp }}/hg-ui/profile-date-estimated.png
+            ${{ runner.temp }}/hg-ui/peer-profile-dark.png
+            ${{ runner.temp }}/hg-ui/peer-profile-date.png
+            ${{ runner.temp }}/hg-ui/peer-profile-rtl.png
+            ${{ runner.temp }}/hg-ui/diagnostic-peer-profile-rtl.png
+            ${{ runner.temp }}/hg-ui/diagnostic-peer-profile.png
+            ${{ runner.temp }}/hg-ui/diagnostic-profile-estimate.png
+            ${{ runner.temp }}/hg-ui/diagnostic-entry.png
+            ${{ runner.temp }}/hg-ui/diagnostic-manager.png
+            ${{ runner.temp }}/hg-ui/diagnostic-navigation.png
+            ${{ runner.temp }}/hg-ui/diagnostic-light.png
+            ${{ runner.temp }}/hg-ui/diagnostic-dark.png
+            ${{ runner.temp }}/hg-ui/diagnostic-accent.png
+            ${{ runner.temp }}/hg-ui/diagnostic-large-ru.png
+            ${{ runner.temp }}/hg-ui/diagnostic-rtl-ar.png
+            ${{ runner.temp }}/hg-ui/diagnostic-profile-empty.png
+            ${{ runner.temp }}/hg-ui/diagnostic-profile-metadata.png
+          if-no-files-found: ignore
+          retention-days: 3

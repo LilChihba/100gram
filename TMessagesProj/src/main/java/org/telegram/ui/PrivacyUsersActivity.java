@@ -128,6 +128,10 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -174,7 +178,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             emptyView.setText(LocaleController.getString(R.string.NoContacts));
         }
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
         listView.setItemSelectorColorProvider(position -> {
             if (position == deleteAllRow) {

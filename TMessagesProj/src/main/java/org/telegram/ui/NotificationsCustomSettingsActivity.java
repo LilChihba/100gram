@@ -354,6 +354,10 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -429,7 +433,7 @@ public class NotificationsCustomSettingsActivity extends BaseFragment implements
         emptyView.setText(getString("NoExceptions", R.string.NoExceptions));
         emptyView.showTextView();
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
 //        listView.setTranslateSelector(true);
         listView.setEmptyView(emptyView);

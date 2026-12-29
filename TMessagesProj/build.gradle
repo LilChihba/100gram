@@ -126,6 +126,18 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 
+// A public clone must never inherit the official app's Telegram identity.
+def hgApiId = providers.environmentVariable('HUNDREDGRAM_API_ID').getOrElse('0').trim()
+def hgApiHash = providers.environmentVariable('HUNDREDGRAM_API_HASH').getOrElse('').trim()
+if (!(hgApiId ==~ /0|[1-9][0-9]{0,9}/) || hgApiId.toLong() > Integer.MAX_VALUE ||
+        (!hgApiHash.isEmpty() && !(hgApiHash ==~ /[0-9a-fA-F]{32}/)) ||
+        ((hgApiId == '0') != hgApiHash.isEmpty())) {
+    throw new GradleException('Supply a matching, app-owned HUNDREDGRAM_API_ID and HUNDREDGRAM_API_HASH, or leave both unset for Plugin Lab.')
+}
+def hgAbi = providers.gradleProperty('hundredgramAbi').getOrElse('')
+if (!hgAbi.isEmpty() && !(hgAbi in ['arm64-v8a','armeabi-v7a','x86','x86_64'])) {
+    throw new GradleException('Unsupported hundredgramAbi')
+}
 android {
     compileSdk 36
     buildToolsVersion '36.0.0'
@@ -156,6 +168,9 @@ android {
     }
 
     defaultConfig {
+        buildConfigField 'int', 'HUNDREDGRAM_API_ID', hgApiId
+        buildConfigField 'String', 'HUNDREDGRAM_API_HASH', '"' + hgApiHash + '"'
+        if (!hgAbi.isEmpty()) { ndk { abiFilters hgAbi } }
         minSdk 23
 
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
@@ -265,7 +280,7 @@ def getProps(String propName) {
         return "";
     }
 }
-apply plugin: 'com.google.gms.google-services'
+// Firebase configuration belongs to the final app, not this library.
 
 task checkVisibility {
     doFirst {

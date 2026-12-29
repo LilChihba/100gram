@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.lilchihba.hundredgram.qa.probe" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="33" />
+    <!-- Deliberately no INTERNET permission, no activity, no login/account. -->
+    <application android:hasCode="true" android:debuggable="true" android:testOnly="true"
+        android:label="100Gram neutral component QA" />
+    <instrumentation android:name=".UiProbe"
+        android:targetPackage="org.lilchihba.hundredgram.web"
+        android:functionalTest="true"
+        android:handleProfiling="false" />
+</manifest>

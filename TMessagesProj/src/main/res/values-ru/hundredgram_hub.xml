@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hg_hub_version">Версия %1$s</string>
+    <string name="hg_hub_categories">Категории</string>
+    <string name="hg_hub_plugins">Плагины</string>
+    <string name="hg_hub_appearance">Внешний вид</string>
+</resources>

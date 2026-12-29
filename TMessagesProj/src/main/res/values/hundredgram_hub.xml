@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hg_hub_name" translatable="false">100Gram</string>
+    <string name="hg_hub_version">Version %1$s</string>
+    <string name="hg_hub_categories">Categories</string>
+    <string name="hg_hub_plugins">Plugins</string>
+    <string name="hg_hub_appearance">Appearance</string>
+</resources>

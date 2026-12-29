@@ -424,7 +424,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         });
 
         frameContainerView.addView(themeFrameLayout, LayoutHelper.createFrame(64, 64, Gravity.TOP | Gravity.RIGHT, 0, themeMargin, themeMargin, 0));
-
         fragmentView = scrollView;
 
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.suggestedLangpack);
@@ -959,7 +958,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         return SimpleThemeDescription.createThemeDescriptions(() -> updateColors(true), Theme.key_windowBackgroundWhite,
                 Theme.key_windowBackgroundWhiteBlueText4, Theme.key_chats_actionBackground, Theme.key_chats_actionPressedBackground,
-                Theme.key_featuredStickers_buttonText, Theme.key_windowBackgroundWhiteBlackText);
+                Theme.key_featuredStickers_buttonText, Theme.key_windowBackgroundWhiteBlackText,
+                Theme.key_windowBackgroundWhiteBlueText, Theme.key_listSelector);
     }
 
     private void updateColors(boolean fromTheme) {

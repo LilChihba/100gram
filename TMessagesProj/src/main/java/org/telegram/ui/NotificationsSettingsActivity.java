@@ -476,6 +476,10 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -496,7 +500,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
         listView.setItemAnimator(null);
         listView.setSectionsDrawBackground(true);
@@ -962,26 +966,26 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             View view;
             switch (viewType) {
                 case 0:
-                    view = new HeaderCell(mContext, resourceProvider);
+                    view = new HeaderCell(mContext, getResourceProvider());
                     break;
                 case 1:
-                    view = new TextCheckCell(mContext, resourceProvider);
+                    view = new TextCheckCell(mContext, getResourceProvider());
                     break;
                 case 2:
                     view = new TextDetailSettingsCell(mContext);
                     break;
                 case 3:
-                    view = new NotificationsCheckCell(mContext, 21, 64, true, resourceProvider);
+                    view = new NotificationsCheckCell(mContext, 21, 64, true, getResourceProvider());
                     break;
                 case 4:
-                    view = new ShadowSectionCell(mContext, resourceProvider);
+                    view = new ShadowSectionCell(mContext, getResourceProvider());
                     break;
                 case 5:
-                    view = new TextSettingsCell(mContext, resourceProvider);
+                    view = new TextSettingsCell(mContext, getResourceProvider());
                     break;
                 case 6:
                 default:
-                    view = new TextInfoPrivacyCell(mContext, resourceProvider);
+                    view = new TextInfoPrivacyCell(mContext, getResourceProvider());
                     break;
             }
             return new RecyclerListView.Holder(view);

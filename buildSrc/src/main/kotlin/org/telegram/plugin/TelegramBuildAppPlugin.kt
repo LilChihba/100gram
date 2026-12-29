@@ -12,6 +12,7 @@ import org.gradle.kotlin.dsl.register
 import org.telegram.tasks.GenerateStringResourceIdsAssetTask
 import org.telegram.tasks.GenerateLottieMetadataAssetFileTask
 import org.telegram.tasks.TelegramStringsTask
+import org.telegram.tasks.localization.HundredGramLocalizationInputs
 
 /**
  * `telegramApp { apkName = "app.apk" }` in an app module: the file name of every APK it builds.
@@ -66,6 +67,7 @@ class TelegramBuildAppPlugin : Plugin<Project> {
                 stringsXml.from(
                     telegramModule.fileTree("src/main/res/values") {
                         include("strings.xml")
+                        include(HundredGramLocalizationInputs.defaultPatterns)
                     },
                     project.fileTree("src/main/res/values") {
                         include("strings.xml")
@@ -75,6 +77,7 @@ class TelegramBuildAppPlugin : Plugin<Project> {
                 localizationFiles.from(
                     telegramModule.fileTree("src/main/res") {
                         include("values-*/strings.xml")
+                        include(HundredGramLocalizationInputs.localizedPatterns)
                     },
                     project.fileTree("src/main/res") {
                         include("values-*/strings.xml")

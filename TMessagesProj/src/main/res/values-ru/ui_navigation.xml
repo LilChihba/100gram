@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HgNavChats">Чаты</string>
+    <string name="HgNavContacts">Контакты</string>
+    <string name="HgNavSettings">Настройки</string>
+    <string name="HgNavProfile">Профиль</string>
+    <string name="HgNavModEntry">Настройки 100Gram</string>
+</resources>

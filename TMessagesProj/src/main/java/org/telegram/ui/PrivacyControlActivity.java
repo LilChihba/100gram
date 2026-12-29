@@ -530,6 +530,10 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         return true;
     }
 
+    @Override public Theme.ResourcesProvider getResourceProvider() {
+        return HundredGramGraphitePalette.settings(super.getResourceProvider());
+    }
+
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
@@ -588,7 +592,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new RecyclerListView(context);
+        listView = new RecyclerListView(context, getResourceProvider());
         listView.setSections();
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setSectionsDrawBackground(true);
@@ -2148,7 +2152,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     } else if (position == giftTypesInfoRow) {
                         privacyCell.setText(LocaleController.getString(R.string.PrivacyGiftsTypeInfo));
                     }
-                    ThemeBind.backgroundColor(privacyCell, Theme.key_windowBackgroundGray);
+                    ThemeBind.backgroundColor(privacyCell, Theme.key_windowBackgroundGray, getResourceProvider());
                     break;
                 case 2:
                     HeaderCell headerCell = (HeaderCell) holder.itemView;

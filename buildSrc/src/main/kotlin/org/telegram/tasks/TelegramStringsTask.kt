@@ -16,6 +16,7 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.telegram.tasks.localization.HundredGramLocalizationInputs
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.OutputStream
@@ -82,7 +83,7 @@ abstract class TelegramStringsTask : DefaultTask() {
         )
 
         // The plugin runs on the application now, so the default localization
-        // is composed from two values/strings.xml files.
+        // is composed from both module strings.xml files and 100gram split string XMLs.
         val defaultLocalizationFiles = stringsXml.files.toList()
 
 
@@ -103,6 +104,17 @@ abstract class TelegramStringsTask : DefaultTask() {
                 file = file,
                 destination = allStrings
             )
+        }
+
+        // Some 100gram labels are also read by standalone Android Activities via
+        // Context.getString(), e.g. plugin manager and the launcher app name.
+        // Generate the complete Telegram localization namespace, but keep these
+        // actual Android resources (including translated values) in the APK.
+        val nativeStringNames = sortedSetOf<String>()
+        for (file in defaultLocalizationFiles + localizationInputFiles) {
+            if (HundredGramLocalizationInputs.isSplit(file)) {
+                collectStrings(file, nativeStringNames)
+            }
         }
 
         // plural key -> forms that exist in at least one localization.
@@ -149,7 +161,7 @@ abstract class TelegramStringsTask : DefaultTask() {
         // the same generated placeholders from resource shrinker's safe-mode heuristics.
         generateResourceShrinkerRules(
             stringsDir = stringsDir,
-            strings = allStrings
+            strings = allStrings - nativeStringNames
         )
 
         generateStableIds(
