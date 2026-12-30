@@ -93,9 +93,10 @@ def device(serial, langs):
             if (node.get("checked") == "true") != value:
                 tap(node)
             find(names("engine"), value)
-            if not value:
-                tap(find(names("about_title")))
-                tap(find(names("manage_paused")))
+            tap(find(names("installed")))
+            find({"My plugins", "Мои плагины"})
+            tap(find(names("manage")))
+            find(names("engine"), value)
             # Import can be started without changing any install or sending anything.
             tap(find({"From GitHub link", "По ссылке GitHub"}))
             find({"Public GitHub file", "Публичный файл на GitHub"})
@@ -109,7 +110,7 @@ def device(serial, langs):
             tap(node)
         find(names("engine"), start)
     tap(find({"Back", "Назад"}))
-    print("Device: opened via onboarding, checked switch semantics/round trip, info, paused management, URL consent and back")
+    print("Device: opened via Settings, checked switch semantics/round trip, tabs, paused management, URL consent and back")
 
 
 if __name__ == "__main__":

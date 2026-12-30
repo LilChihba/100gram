@@ -6,7 +6,7 @@ src=root/'TMessagesProj/src/main'
 production=src/'java/org/telegram/messenger/hundredgram/DraftPicker.java'
 chat=(src/'java/org/telegram/ui/ChatActivity.java').read_text()
 assert 'headerItem.lazilyAddSubItem(hundredgram_draft_templates' in chat
-block=chat.split('} else if (id == hundredgram_draft_templates) {',1)[1].split('} else if (id == view_as_topics)',1)[0]
+block=chat.split('} else if (id == hundredgram_draft_templates || id == hundredgram_tools) {',1)[1].split('} else if (id == view_as_topics)',1)[0]
 assert 'DraftPicker.show(' in block and 'DraftPicker.insertAtCursor(editor, text)' in block
 assert not any(x in block for x in ('sendMessage','sendRequest','getDialogId','getFieldText','getChatInfo'))
 assert all('HundredDraftTitle' in {x.get('name') for x in ET.parse(src/'res'/v/'hundredgram_drafts.xml').getroot()} for v in ['values','values-ru'])

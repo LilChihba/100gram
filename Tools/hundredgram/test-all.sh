@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 bash Tools/hundredgram/runtime-test/run.sh
+python3 Tools/hundredgram/runtime-test/blur.py
 bash Tools/100gram-tests/https/run.sh
 python3 Tools/hundredgram-tests/manager_ui.py
 python3 Tools/hundredgram-tests/navigation_ui.py

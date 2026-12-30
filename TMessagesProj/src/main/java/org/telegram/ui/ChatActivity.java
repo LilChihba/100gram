@@ -1686,6 +1686,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int chat_menu_attach = 14;
     private final static int chat_menu_search = -1;
     private final static int chat_menu_options = -2;
+    private static final int hundredgram_tools = 0x1006702;
     private static final int hundredgram_draft_templates = 0x1006701;
     private final static int clear_history = 15;
     private final static int delete_chat = 16;
@@ -3834,17 +3835,22 @@ public class ChatActivity extends BaseFragment implements
                             finishFragment();
                         }
                     }
-                } else if (id == hundredgram_draft_templates) {
+                } else if (id == hundredgram_draft_templates || id == hundredgram_tools) {
                     if (!hundredgramDraftReady()) return;
                     final android.widget.EditText editor = chatActivityEnterView.getEditField();
-                    DraftPicker.show(getParentActivity(), new DraftPicker.Host() {
+                    DraftPicker.Host draftHost = new DraftPicker.Host() {
                         @Override public boolean active() {
                             return hundredgramDraftReady() && chatActivityEnterView.getEditField() == editor;
                         }
                         @Override public void insert(String text) {
                             if (active()) DraftPicker.insertAtCursor(editor, text);
                         }
-                    });
+                    };
+                    if (id == hundredgram_tools) {
+                        org.telegram.ui.hundredgram.PluginTools.show(getParentActivity(), draftHost);
+                    } else {
+                        DraftPicker.show(getParentActivity(), draftHost);
+                    }
                 } else if (id == view_as_topics) {
                     if (getUserConfig().getClientUserId() == dialog_id) {
                         getMessagesController().setSavedViewAs(true);
@@ -4390,6 +4396,8 @@ public class ChatActivity extends BaseFragment implements
                 public void onShowSubMenu() {
                     if (chatMode == MODE_DEFAULT && currentEncryptedChat == null) {
                         headerItem.setSubItemShown(hundredgram_draft_templates, hundredgramDraftReady());
+                        headerItem.setSubItemShown(hundredgram_tools, hundredgramDraftReady()
+                                && org.telegram.ui.hundredgram.PluginRuntime.hasTools());
                     }
                     updateScrimSourceBitmap();
                 }
@@ -4513,6 +4521,7 @@ public class ChatActivity extends BaseFragment implements
                 headerItem.lazilyAddSubItem(boost_group, drawable, LocaleController.getString(ChatObject.isChannelAndNotMegaGroup(currentChat) ? R.string.BoostingBoostChannelMenu : R.string.BoostingBoostGroupMenu));
             }
             if (chatMode == MODE_DEFAULT && currentEncryptedChat == null) {
+                headerItem.lazilyAddSubItem(hundredgram_tools, R.drawable.msg_settings_old, getString(R.string.hg_tools));
                 headerItem.lazilyAddSubItem(hundredgram_draft_templates, R.drawable.msg_edit, getString(R.string.HundredDraftTitle));
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
