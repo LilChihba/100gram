@@ -58,6 +58,9 @@ public class PillStackPreferencesActivity extends UniversalFragment {
             items.add(UItem.asShadow(active?getString(R.string.PillStackPillsSettingsInfo):null));
         }
         items.add(UItem.asButton(-3,getString(R.string.Reset)).red());
+        items.add(UItem.asShadow(org.telegram.messenger.AndroidUtilities.replaceSingleTag(
+                getString(R.string.PillStackAttribution),
+                () -> org.telegram.messenger.browser.Browser.openUrl(getContext(), "https://github.com/exteraSquad/exteraGram"))));
     }
     @Override public void onActivityResultFragment(int code,int result,Intent data){
         super.onActivityResultFragment(code,result,data);

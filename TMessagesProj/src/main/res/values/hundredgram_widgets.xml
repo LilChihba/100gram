@@ -11,7 +11,7 @@
     <string name="WeatherPill">Weather</string>
     <string name="WeatherSettingsInfo">Choose how to determine the location for the weather display in search.</string>
     <string name="WeatherLocation">Location Detection</string>
-    <string name="WeatherLocationPermissionNo">exteraGram needs access to your location to display the current weather.</string>
+    <string name="WeatherLocationPermissionNo">100Gram needs access to your location to display the current weather.</string>
     <string name="WeatherLocationPermissionGrant">Grant Permission</string>
     <string name="WeatherLocationServicesEnable">Enable Location</string>
     <string name="WeatherPillTopInfo">Weather widget settings for Pill Stack.</string>
@@ -253,4 +253,5 @@
     <string name="hg_icon_7">Ocean</string>
     <string name="hg_icon_8">Rose</string>
     <string name="hg_icon_9">Iris</string>
+    <string name="PillStackAttribution">100Gram widgets are based on **exteraGram**.</string>
 </resources>

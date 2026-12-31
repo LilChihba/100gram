@@ -11,7 +11,7 @@
     <string name="WeatherPill">Погода</string>
     <string name="WeatherSettingsInfo">Выберите способ определения местоположения для получения данных о погоде.</string>
     <string name="WeatherLocation">Определение местоположения</string>
-    <string name="WeatherLocationPermissionNo">Для отображения погоды exteraGram требуется доступ к вашей геопозиции.</string>
+    <string name="WeatherLocationPermissionNo">Для отображения погоды 100Gram требуется доступ к вашей геопозиции.</string>
     <string name="WeatherLocationPermissionGrant">Предоставить доступ</string>
     <string name="WeatherLocationServicesEnable">Включить геолокацию</string>
     <string name="WeatherPillTopInfo">Настройки виджета погоды для Pill Stack.</string>
@@ -251,4 +251,5 @@
     <string name="hg_icon_7">Океан</string>
     <string name="hg_icon_8">Роза</string>
     <string name="hg_icon_9">Ирис</string>
+    <string name="PillStackAttribution">Виджеты 100Gram созданы на основе **exteraGram**.</string>
 </resources>
