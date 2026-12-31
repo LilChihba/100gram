@@ -892,11 +892,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (navBarColorKey >= 0) {
-                    backgroundPaint.setColor(getThemedColor(navBarColorKey));
-                } else {
-                    backgroundPaint.setColor(navBarColor);
-                }
+                backgroundPaint.setColor(resolveNavigationBarColor());
             } else {
                 backgroundPaint.setColor(0xff000000);
             }
@@ -979,11 +975,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         public void drawNavigationBar(Canvas canvas, float alpha) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (navBarColorKey >= 0) {
-                    backgroundPaint.setColor(getThemedColor(navBarColorKey));
-                } else {
-                    backgroundPaint.setColor(navBarColor);
-                }
+                backgroundPaint.setColor(resolveNavigationBarColor());
             } else {
                 backgroundPaint.setColor(0xff000000);
             }
@@ -2336,6 +2328,19 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     }
 
+    // The attached window and both canvas passes must use the same live color. The raw
+    // navBarColor field is only populated for sheets that explicitly fix their bar.
+    private int resolveNavigationBarColor() {
+        if (navBarColorKey < 0) return navBarColor;
+        if (navBarColorKey == Theme.key_windowBackgroundGray
+                && org.telegram.ui.HundredGramGraphitePalette.applies(resourcesProvider)
+                && shadowDrawable != null && themedBackgroundFilter != null
+                && shadowDrawable.getColorFilter() == themedBackgroundFilter) {
+            return getThemedColor(backgroundColorKey);
+        }
+        return getThemedColor(navBarColorKey);
+    }
+
     @Override
     public int getNavigationBarColor(int color) {
         final float t;
@@ -2347,7 +2352,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             final float fullHeight = getContainerViewHeight() + keyboardHeight + dp(10) + (scrollNavBar ? Math.max(0, Math.min(AndroidUtilities.navigationBarHeight, getBottomInset())) : 0);
             t = Utilities.clamp01(1f - containerView.getTranslationY() / fullHeight);
         }
-        return ColorUtils.blendARGB(color, navBarColor, t);
+        return ColorUtils.blendARGB(color, resolveNavigationBarColor(), t);
     }
 
     @Override

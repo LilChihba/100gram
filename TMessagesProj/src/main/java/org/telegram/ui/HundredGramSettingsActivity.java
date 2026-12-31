@@ -95,7 +95,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
     private void readPalette() {
         int base = getThemedColor(Theme.key_windowBackgroundGray);
         int white = getThemedColor(Theme.key_windowBackgroundWhite);
-        boolean dark = ColorUtils.calculateLuminance(base) < .24;
+        boolean dark = !HundredGramGraphitePalette.applies(getResourceProvider()) && ColorUtils.calculateLuminance(base) < .24;
         palette[Tone.BACKGROUND.ordinal()] = dark ? ColorUtils.blendARGB(base, Color.BLACK, .88f) : base;
         // A charcoal surface even for pure black custom themes, preserving a hint of their hue.
         palette[Tone.SURFACE.ordinal()] = dark ? ColorUtils.blendARGB(white, 0xFF202022, .78f) : white;
@@ -104,14 +104,6 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         palette[Tone.ACCENT.ordinal()] = getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader);
         palette[Tone.LINE.ordinal()] = getThemedColor(Theme.key_divider);
         palette[Tone.PRESS.ordinal()] = getThemedColor(Theme.key_listSelector);
-        if (HundredGramGraphitePalette.applies(getResourceProvider())) {
-            palette[Tone.BACKGROUND.ordinal()] = HundredGramGraphitePalette.SURFACE;
-            palette[Tone.SURFACE.ordinal()] = HundredGramGraphitePalette.CARD;
-            palette[Tone.INK.ordinal()] = HundredGramGraphitePalette.INK;
-            palette[Tone.SOFT.ordinal()] = HundredGramGraphitePalette.SOFT;
-            palette[Tone.LINE.ordinal()] = HundredGramGraphitePalette.LINE;
-            palette[Tone.PRESS.ordinal()] = HundredGramGraphitePalette.PRESS;
-        }
     }
 
     @Override public void onThemeColorsChanged() {

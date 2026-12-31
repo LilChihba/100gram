@@ -49,6 +49,10 @@ final class AppearancePanel extends LinearLayout {
 
     private void change(String key, Object value) {
         save(key, value);
+        if ("graphite".equals(key)) {
+            // Rebind existing views and system bars without reloading the chat wallpaper.
+            Theme.refreshThemeColors(false, true);
+        }
         host.appearanceChanged();
         refresh();
     }

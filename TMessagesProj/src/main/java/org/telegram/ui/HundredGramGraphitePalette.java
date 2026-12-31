@@ -1,14 +1,15 @@
 package org.telegram.ui;
 
+import android.util.SparseIntArray;
+
 import org.telegram.ui.ActionBar.Theme;
 
-/** Neutral stock Night/Dark Blue chrome for local settings and profile surfaces only.
- * Never writes a Theme key, changes wallpapers, or installs a chat resources provider. */
+/** The shared surfaces of the stock dark themes. Applied after Telegram computes accent colors. */
 public final class HundredGramGraphitePalette {
     private HundredGramGraphitePalette() {}
 
-    public static final int SURFACE = HundredGramChatPalette.SURFACE;
-    public static final int CARD = HundredGramChatPalette.PILL;
+    public static final int SURFACE = 0xFF181818;
+    public static final int CARD = 0xFF232323;
     // Profiles, including their peer-independent info cards, use the same two-tone palette.
     static final int PROFILE_SURFACE = SURFACE;
     static final int PROFILE_CARD = CARD;
@@ -18,23 +19,42 @@ public final class HundredGramGraphitePalette {
     public static final int PRESS = 0x2EFFFFFF;
 
     public static boolean applies(Theme.ResourcesProvider override) {
-        return HundredGramChatPalette.applies(true, override);
+        if (!HundredAppearance.graphite || override != null) return false;
+        Theme.ThemeInfo active = Theme.getActiveTheme();
+        return active != null && (active == Theme.getTheme("Dark Blue") || active == Theme.getTheme("Night"))
+                && !useNativePluginColors(active);
+    }
+
+    private static void put(SparseIntArray colors, int color, int... keys) {
+        for (int key : keys) colors.put(key, color);
+    }
+
+    /** Called once per palette rebuild on a private copy, never on a published table. */
+    public static void applyTo(SparseIntArray colors) {
+        put(colors, SURFACE, Theme.key_windowBackgroundGray, Theme.key_actionBarDefault,
+                Theme.key_actionBarDefaultArchived, Theme.key_dialogBackgroundGray,
+                Theme.key_dialogGiftsBackground, Theme.key_dialog_inlineProgressBackground,
+                Theme.key_chats_menuBackground, Theme.key_actionBarDefaultSubmenuSeparator,
+                Theme.key_premiumGradientBackground1, Theme.key_premiumGradientBackground2,
+                Theme.key_premiumGradientBackground3, Theme.key_premiumGradientBackground4);
+        put(colors, CARD, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundUnchecked,
+                Theme.key_graySection, Theme.key_dialogBackground, Theme.key_actionBarDefaultSubmenuBackground,
+                Theme.key_actionBarActionModeDefault, Theme.key_actionBarActionModeDefaultTop,
+                Theme.key_glass_targetMainTabs, Theme.key_glass_targetMainTopPanel,
+                Theme.key_chats_menuTopBackgroundCats, Theme.key_inappPlayerBackground, Theme.key_player_background,
+                Theme.key_chat_messagePanelBackground, Theme.key_chat_topPanelBackground,
+                Theme.key_chat_emojiPanelBackground);
+        put(colors, 0xFF303030, Theme.key_dialogSearchBackground, Theme.key_chat_emojiSearchBackground,
+                Theme.key_dialogLineProgressBackground, Theme.key_groupcreate_spanBackground);
+        put(colors, INK, Theme.key_windowBackgroundWhiteBlackText, Theme.key_dialogTextBlack,
+                Theme.key_actionBarDefaultTitle, Theme.key_actionBarDefaultIcon, Theme.key_profile_title);
+        put(colors, SOFT, Theme.key_windowBackgroundWhiteGrayText, Theme.key_windowBackgroundWhiteGrayText2,
+                Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_actionBarDefaultSubtitle);
+        put(colors, LINE, Theme.key_divider, Theme.key_dialogGrayLine);
+        put(colors, PRESS, Theme.key_listSelector, Theme.key_settings_listSelector, Theme.key_actionBarDefaultSelector);
     }
 
     public static int color(Theme.ResourcesProvider override, int key) {
-        int pluginColor = org.telegram.ui.hundredgram.PluginRuntime.color(key);
-        if (pluginColor != 0) return pluginColor;
-        if (applies(override)) {
-            if (key == Theme.key_windowBackgroundGray || key == Theme.key_actionBarDefault) return SURFACE;
-            if (key == Theme.key_windowBackgroundWhite
-                    || key == Theme.key_glass_targetMainTopPanel || key == Theme.key_glass_targetMainTabs) return CARD;
-            if (key == Theme.key_windowBackgroundWhiteBlackText || key == Theme.key_actionBarDefaultTitle
-                    || key == Theme.key_actionBarDefaultIcon || key == Theme.key_profile_title) return INK;
-            if (key == Theme.key_windowBackgroundWhiteGrayText || key == Theme.key_windowBackgroundWhiteGrayText2
-                    || key == Theme.key_windowBackgroundWhiteGrayIcon || key == Theme.key_actionBarDefaultSubtitle) return SOFT;
-            if (key == Theme.key_divider) return LINE;
-            if (key == Theme.key_listSelector || key == Theme.key_settings_listSelector || key == Theme.key_actionBarDefaultSelector) return PRESS;
-        }
         return Theme.getColor(key, override);
     }
 
@@ -104,8 +124,7 @@ public final class HundredGramGraphitePalette {
         return color(override, key);
     }
 
-    // This provider lives only in the calling screen; global and per-chat providers keep precedence.
-    // Generic windows opened from these views retain their native palette.
+    // Existing lists expect a non-null provider. Windows and direct lookups use the same palette.
     private static final Theme.ResourcesProvider LOCAL = new Theme.ResourcesProvider() {
         @Override public int getColor(int key) {
             return color(null, key);

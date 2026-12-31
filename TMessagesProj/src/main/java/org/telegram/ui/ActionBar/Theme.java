@@ -1238,6 +1238,10 @@ public class Theme {
             if (accent != null) {
                 accent.overrideWallpaper = info;
             }
+            // Wallpaper changes can bypass applyTheme(). Re-evaluate the stock-theme guard.
+            if (this == currentTheme && (colorsBeforeGraphite != null) != org.telegram.ui.HundredGramGraphitePalette.applies(null)) {
+                refreshThemeColors(false, true);
+            }
         }
 
         public String getName() {
@@ -3293,6 +3297,8 @@ public class Theme {
     private static HashSet<Integer> themeAccentExclusionKeys = new HashSet<>();
     private static SparseIntArray currentColorsNoAccent;
     private static SparseIntArray currentColors;
+    // Keep the original table for .attheme exports while the local graphite option is on.
+    private static SparseIntArray colorsBeforeGraphite;
     private static SparseIntArray animatingColors;
     public static boolean shouldDrawGradientIcons;
 
@@ -5890,6 +5896,12 @@ public class Theme {
         applyCalculatedTableColors(currentColorsNoAccent, colors, currentTheme.isDark());
         applyCalculatedArticleCodeColors(currentColorsNoAccent, colors, currentTheme.isDark());
         shouldDrawGradientIcons = gradientIcons;
+        if (org.telegram.ui.HundredGramGraphitePalette.applies(null)) {
+            colorsBeforeGraphite = colors.clone();
+            org.telegram.ui.HundredGramGraphitePalette.applyTo(colors);
+        } else {
+            colorsBeforeGraphite = null;
+        }
         currentColors = colors;
         if (!messages) {
             boolean async = !(LaunchActivity.getLastFragment() instanceof ChatActivity);
@@ -6561,7 +6573,8 @@ public class Theme {
         }
         ThemeAccent accent = currentTheme.getAccent(false);
         boolean useDefaultColors = currentTheme.firstAccentIsDefault && accent.id == DEFALT_THEME_ACCENT_ID;
-        SparseIntArray colorsMap = useDefaultColors ? null : currentColors;
+        SparseIntArray colorsMap = useDefaultColors ? null :
+                (colorsBeforeGraphite != null ? colorsBeforeGraphite.clone() : currentColors);
 
         StringBuilder result = new StringBuilder();
         if (!useDefaultColors) {
@@ -8865,8 +8878,10 @@ public class Theme {
 
         if (useDefault) {
             currentColors.delete(key);
+            if (colorsBeforeGraphite != null) colorsBeforeGraphite.delete(key);
         } else {
             currentColors.put(key, color);
+            if (colorsBeforeGraphite != null) colorsBeforeGraphite.put(key, color);
         }
 
         if (key == key_chat_selectedBackground) {
@@ -8891,14 +8906,19 @@ public class Theme {
         defaultColors[key] = color;
     }
 
+    private static void clearWallpaperColors(SparseIntArray colors) {
+        colors.delete(key_chat_wallpaper);
+        colors.delete(key_chat_wallpaper_gradient_to1);
+        colors.delete(key_chat_wallpaper_gradient_to2);
+        colors.delete(key_chat_wallpaper_gradient_to3);
+        colors.delete(key_chat_wallpaper_gradient_rotation);
+    }
+
     public static void setThemeWallpaper(ThemeInfo themeInfo, Bitmap bitmap, File path) {
-        currentColors.delete(key_chat_wallpaper);
-        currentColors.delete(key_chat_wallpaper_gradient_to1);
-        currentColors.delete(key_chat_wallpaper_gradient_to2);
-        currentColors.delete(key_chat_wallpaper_gradient_to3);
-        currentColors.delete(key_chat_wallpaper_gradient_rotation);
         themedWallpaperLink = null;
         themeInfo.setOverrideWallpaper(null);
+        clearWallpaperColors(currentColors);
+        if (colorsBeforeGraphite != null) clearWallpaperColors(colorsBeforeGraphite);
         if (bitmap != null) {
             themedWallpaper = new BitmapDrawable(bitmap);
             saveCurrentTheme(themeInfo, false, false, false);

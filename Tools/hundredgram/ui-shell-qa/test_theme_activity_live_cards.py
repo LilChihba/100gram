@@ -1,5 +1,5 @@
 """Host regression for live Chat Settings cards. Synthetic native views; no Android/account/wallpaper access."""
-import ast
+import runpy
 from pathlib import Path
 import re
 import shutil
@@ -57,20 +57,7 @@ class LiveChatSettingsCardsTest(unittest.TestCase):
 
     def test_same_views_follow_theme_and_recycled_rows_stay_unpainted(self):
         # Reuse the established Theme fixture from the real graphite policy regression.
-        existing = ast.parse((ROOT / "Tools/hundredgram-tests/graphite_palette.py").read_text())
-        theme_stub = next(node.value for node in ast.walk(existing)
-                          if isinstance(node, ast.Constant) and isinstance(node.value, str)
-                          and "package org.telegram.ui.ActionBar;" in node.value
-                          and "public class Theme {" in node.value)
-        old = "public static int getColor(int k, ResourcesProvider r){return r!=null?r.getColor(k):k;}"
-        self.assertIn(old, theme_stub)
-        theme_stub = theme_stub.replace(old, """
-    public static int rawWhite = key_windowBackgroundWhite, rawGray = key_windowBackgroundGray;
-    public static int getColor(int k, ResourcesProvider r) {
-      if (r != null) return r.getColor(k);
-      return k == key_windowBackgroundWhite ? rawWhite : k == key_windowBackgroundGray ? rawGray : k;
-    }
-""")
+        write_fixture = runpy.run_path(str(ROOT / "Tools/hundredgram-tests/graphite_fixture.py"))["write_fixture"]
         activity = (UI / "ThemeActivity.java").read_text()
         recycler = (UI / "Components/RecyclerListView.java").read_text()
         decoration = (UI / "Components/BitmapSectionsItemDecoration.java").read_text()
@@ -198,13 +185,13 @@ public class LiveCardsProbe extends BasePage {
 """
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
-            (out / "Theme.java").write_text(theme_stub, encoding="utf-8")
+            write_fixture(out, UI)
             (out / "PluginRuntime.java").write_text(
                 "package org.telegram.ui.hundredgram; public final class PluginRuntime {"
                 " public static int color(int key) { return 0; } }", encoding="utf-8")
             (out / "LiveCardsProbe.java").write_text(harness, encoding="utf-8")
             javac = [shutil.which("javac")] if shutil.which("javac") else ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-            subprocess.run(javac + ["-encoding", "UTF-8", "-d", str(out), str(out / "Theme.java"), str(out / "PluginRuntime.java"),
+            subprocess.run(javac + ["-encoding", "UTF-8", "-d", str(out), str(out / "Theme.java"), str(out / "SparseIntArray.java"), str(out / "PluginRuntime.java"),
                 str(UI / "HundredGramChatPalette.java"), str(UI / "HundredGramGraphitePalette.java"),
                 str(out / "LiveCardsProbe.java")], check=True)
             subprocess.run(["java", "-cp", str(out), "org.telegram.ui.LiveCardsProbe"], check=True)
