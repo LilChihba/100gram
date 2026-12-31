@@ -4057,13 +4057,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 Button2 button2 = bottomButtonGlass[a] = new Button2(context);
                 BlurredBackgroundDrawable drawable = getBaseSimpleGlass().factory.create(button2, new BlurredBackgroundColorProviderThemed(getResourceProvider(), Theme.key_windowBackgroundWhite));
                 drawable.setPadding(dp(8));
-                drawable.setRadius(dp(22));
+                drawable.setRadius(dp(HundredAppearance.md(6) ? 12 : 22));
                 button2.setBackground(drawable);
 
                 bottomButtonContainer[a] = new FrameLayout(context);
 
                     bottomButton[a] = new ButtonWithCounterView(context, resourcesProvider);
-                bottomButton[a].setRoundRadius(dp(19));
+                bottomButton[a].setRoundRadius(dp(HundredAppearance.md(6) ? 12 : 19));
                 bottomButton[a].setUseWrapContent(true);
                 bottomButton[a].setPadding(dp(16), 0, dp(16), 0);
                 if (a == 0) {
@@ -7209,10 +7209,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (chatId != 0) {
             TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
             if (ChatObject.isForum(chatLocal)) {
-                return dp(needInsetForStories() ? 24 : 38);
+                return HundredAppearance.round(50, dp(needInsetForStories() ? 24 : 38), true);
             }
         }
-        return dp(50);
+        return HundredAppearance.round(50, dp(50), false);
     }
 
     private void updateTtlIcon() {
@@ -8729,7 +8729,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             for (Button2 button2 : bottomButtonGlass) {
                 final BlurredBackgroundDrawable drawable = buttonsGlass.tabsFactory.create(button2, tabsGlassColors);
                 drawable.setPadding(dp(8));
-                drawable.setRadius(dp(22));
+                drawable.setRadius(dp(HundredAppearance.md(6) ? 12 : 22));
                 button2.setBackground(drawable);
             }
         }

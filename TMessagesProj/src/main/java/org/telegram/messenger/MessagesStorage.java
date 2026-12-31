@@ -3376,6 +3376,7 @@ public class MessagesStorage extends BaseController {
                     filter.pendingUnreadCount = filter.unreadCount = -1;//filtersCursor.intValue(2);
                     filter.flags = filtersCursor.intValue(3);
                     filter.name = filtersCursor.stringValue(4);
+                    filter.emoticon = MessagesController.getMainSettings(currentAccount).getString("hg.folderIcon." + filter.id, null);
                     filter.color = filtersCursor.intValue(5);
                     filter.entities = new ArrayList<>();
                     NativeByteBuffer buff = filtersCursor.byteBufferValue(6);
@@ -4117,9 +4118,14 @@ public class MessagesStorage extends BaseController {
                     }
 
                     MessagesController.DialogFilter filter = dialogFiltersMap.get(newFilter.id);
+                    if (filter == null || !TextUtils.equals(filter.emoticon, newFilter.emoticon)) {
+                        MessagesController.getMainSettings(currentAccount).edit()
+                                .putString("hg.folderIcon." + newFilter.id, newFilter.emoticon).apply();
+                    }
                     if (filter != null) {
                         filtersToDelete.remove(newFilter.id);
-                        boolean changed = false;
+                        boolean changed = !TextUtils.equals(filter.emoticon, newFilter.emoticon);
+                        filter.emoticon = newFilter.emoticon;
                         boolean unreadChanged = false;
                         if (!TextUtils.equals(filter.name, newFilter.title.text) || !MediaDataController.entitiesEqual(filter.entities, newFilter.title.entities)) {
                             changed = true;
@@ -4268,6 +4274,7 @@ public class MessagesStorage extends BaseController {
                         filter = new MessagesController.DialogFilter();
                         filter.id = newFilter.id;
                         filter.flags = newFlags;
+                        filter.emoticon = newFilter.emoticon;
                         filter.name = newFilter.title.text;
                         filter.entities = newFilter.title.entities;
                         filter.title_noanimate = newFilter.title_noanimate;
@@ -4424,6 +4431,7 @@ public class MessagesStorage extends BaseController {
         try {
             dialogFilters.remove(filter);
             dialogFiltersMap.remove(filter.id);
+            MessagesController.getMainSettings(currentAccount).edit().remove("hg.folderIcon." + filter.id).apply();
             database.executeFast("DELETE FROM dialog_filter WHERE id = " + filter.id).stepThis().dispose();
             database.executeFast("DELETE FROM dialog_filter_ep WHERE id = " + filter.id).stepThis().dispose();
             database.executeFast("DELETE FROM dialog_filter_pin_v2 WHERE id = " + filter.id).stepThis().dispose();

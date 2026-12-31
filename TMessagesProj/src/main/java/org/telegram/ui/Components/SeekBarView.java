@@ -543,7 +543,12 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             }
             canvas.drawCircle(thumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius * newCircleProgress, outerPaint1);
         } else {
-            canvas.drawCircle(thumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius, outerPaint1);
+            if (org.telegram.ui.HundredAppearance.md(1)) {
+                float cx = thumbX + selectorWidth / 2f, cy = y + thumbSize / 2f;
+                canvas.drawRoundRect(cx - dp(2), cy - dp(12), cx + dp(2), cy + dp(12), dp(2), dp(2), outerPaint1);
+            } else {
+                canvas.drawCircle(thumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius, outerPaint1);
+            }
         }
 
         drawTimestampLabel(canvas);

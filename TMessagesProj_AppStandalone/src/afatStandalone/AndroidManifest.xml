@@ -3,19 +3,100 @@
     <application android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
         android:label="@string/hundredgram_app_name" tools:replace="android:icon,android:roundIcon,android:label">
         <activity-alias android:name="org.telegram.messenger.VintageIcon"
-            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            android:icon="@mipmap/icon_6_launcher_sa" android:roundIcon="@mipmap/icon_6_launcher_sa"
             tools:replace="android:icon,android:roundIcon" />
         <activity-alias android:name="org.telegram.messenger.AquaIcon"
-            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            android:icon="@mipmap/icon_4_launcher_sa" android:roundIcon="@mipmap/icon_4_launcher_sa"
             tools:replace="android:icon,android:roundIcon" />
         <activity-alias android:name="org.telegram.messenger.PremiumIcon"
-            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            android:icon="@mipmap/icon_3_launcher_sa" android:roundIcon="@mipmap/icon_3_launcher_sa"
             tools:replace="android:icon,android:roundIcon" />
         <activity-alias android:name="org.telegram.messenger.TurboIcon"
-            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            android:icon="@mipmap/icon_5_launcher_sa" android:roundIcon="@mipmap/icon_5_launcher_sa"
             tools:replace="android:icon,android:roundIcon" />
         <activity-alias android:name="org.telegram.messenger.NoxIcon"
-            android:icon="@mipmap/hundredgram_launcher" android:roundIcon="@mipmap/hundredgram_launcher"
+            android:icon="@mipmap/icon_2_launcher_sa" android:roundIcon="@mipmap/icon_2_launcher_sa"
             tools:replace="android:icon,android:roundIcon" />
+        <activity-alias android:name="org.telegram.messenger.HgBadge1" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_1" android:roundIcon="@drawable/hg_badge_1">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.telegram.messenger.HgBadge2" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_2" android:roundIcon="@drawable/hg_badge_2">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.telegram.messenger.HgBadge3" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_3" android:roundIcon="@drawable/hg_badge_3">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.telegram.messenger.HgBadge4" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_4" android:roundIcon="@drawable/hg_badge_4">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.telegram.messenger.HgBadge5" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_5" android:roundIcon="@drawable/hg_badge_5">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.telegram.messenger.HgBadge6" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_6" android:roundIcon="@drawable/hg_badge_6">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.telegram.messenger.HgBadge7" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_7" android:roundIcon="@drawable/hg_badge_7">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.telegram.messenger.HgBadge8" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_8" android:roundIcon="@drawable/hg_badge_8">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.telegram.messenger.HgBadge9" android:enabled="false"
+            android:targetActivity="org.telegram.ui.LaunchActivity" android:exported="true"
+            android:icon="@drawable/hg_badge_9" android:roundIcon="@drawable/hg_badge_9">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

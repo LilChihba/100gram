@@ -86,6 +86,7 @@ class BasePage {
     int themeUpdates;
     public void onThemeColorsChanged() { themeUpdates++; }
 }
+class HundredAppearance { static boolean graphite = true; }
 public class LiveCardsProbe extends BasePage {
     static final class Color {
         static int alpha(int c) { return c >>> 24; }

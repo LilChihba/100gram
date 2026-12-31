@@ -50,6 +50,7 @@ public class Theme {
     (p / "Probe.java").write_text("""
 package org.telegram.ui;
 import static org.telegram.ui.ActionBar.Theme.*;
+class HundredAppearance { static boolean graphite = true; }
 public class Probe {
     static void expect(boolean a){if(!a)throw new AssertionError();}
     static int c(int k){return HundredGramChatPalette.color(true,null,k);}

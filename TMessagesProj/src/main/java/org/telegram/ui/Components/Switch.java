@@ -451,7 +451,9 @@ public class Switch extends View implements Theme.Colorable {
             paint2.setColor(color);
 
             rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
+            float radius = AndroidUtilities.dpf2(org.telegram.ui.HundredAppearance.md(2) ? 10 : 7);
+            if (org.telegram.ui.HundredAppearance.md(2)) rectF.inset(0, -AndroidUtilities.dpf2(3));
+            canvasToDraw.drawRoundRect(rectF, radius, radius, paint);
             canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
 
             if (a == 0 && rippleDrawable != null) {
@@ -499,7 +501,7 @@ public class Switch extends View implements Theme.Colorable {
             alpha = (int) (a1 + (a2 - a1) * colorProgress);
             paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(org.telegram.ui.HundredAppearance.md(2) && !isChecked ? 6 : 8), paint);
 
             if (a == 0) {
                 if (iconDrawable != null) {

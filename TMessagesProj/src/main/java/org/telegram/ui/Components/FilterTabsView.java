@@ -87,7 +87,7 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public int getStableId(int selectedType) {
-        return positionToStableId.get(selectedType, -1);
+        return positionToStableId.get(idToPosition.get(selectedType, -1), -1);
     }
 
     public boolean selectTabWithStableId(int stableId) {
@@ -812,6 +812,7 @@ public class FilterTabsView extends FrameLayout {
     private FilterTabsViewDelegate delegate;
 
     private int currentPosition;
+    public boolean customFolderLabels;
     private int selectedTabId = -1;
     private int allTabsWidth;
 
@@ -1376,12 +1377,17 @@ public class FilterTabsView extends FrameLayout {
 
     public void removeTabs() {
         tabs.clear();
+        positionToStableId.clear();
         positionToId.clear();
         idToPosition.clear();
         positionToWidth.clear();
         positionToCount.clear();
         positionToX.clear();
         allTabsWidth = 0;
+    }
+
+    public int positionForId(int id) {
+        return idToPosition.get(id, -1);
     }
 
     public boolean hasTab(int id) {
@@ -1694,7 +1700,7 @@ public class FilterTabsView extends FrameLayout {
         if (!tabs.isEmpty()) {
             final int width = MeasureSpec.getSize(widthMeasureSpec) - listViewPaddingH * 2;
             Tab firstTab = findDefaultTab();
-            if (firstTab != null) {
+            if (firstTab != null && !customFolderLabels) {
                 firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
                 int tabWidth = firstTab.getWidth(false);
                 firstTab.setTitle(allTabsWidth > width ? LocaleController.getString(R.string.FilterAllChatsShort) : LocaleController.getString(R.string.FilterAllChats), null, false);

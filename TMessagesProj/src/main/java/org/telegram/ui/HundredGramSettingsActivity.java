@@ -33,7 +33,7 @@ import java.util.ArrayList;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
-/** Authenticated 100gram settings index; appearance is intentionally empty. */
+/** Authenticated 100gram settings and appearance. */
 public final class HundredGramSettingsActivity extends BaseFragment {
     private static final int MATCH = -1, WRAP = -2;
     private static final String PAGE = "hg_hub_page";
@@ -117,6 +117,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
     @Override public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
         readPalette();
+        if (appearance != null) appearance.refresh();
         for (Runnable update : recolor) update.run();
     }
 
@@ -143,6 +144,10 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         fragmentView = scroll;
         if (Build.VERSION.SDK_INT >= 28) scroll.setAccessibilityPaneTitle(page == Page.HOME ? context.getString(R.string.hg_hub_name) : getString(page.label));
         if (page == Page.HOME) home(context);
+        else {
+            appearance = new AppearancePanel(context, this);
+            body.addView(appearance, MATCH, WRAP);
+        }
         return fragmentView;
     }
 
@@ -223,6 +228,31 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         LinearLayout categories = card();
         action(categories, R.string.hg_hub_plugins, R.drawable.hg_plugin_mark, this::plugins);
         action(categories, Page.APPEARANCE.label, Page.APPEARANCE.icon, () -> open(Page.APPEARANCE));
+    }
+
+    private AppearancePanel appearance;
+    private boolean dirty;
+
+    int lookInk() { return color(Tone.INK); }
+    int lookSoft() { return color(Tone.SOFT); }
+    int lookSurface() { return color(Tone.SURFACE); }
+    int lookLine() { return color(Tone.LINE); }
+    int lookAccent() { return color(Tone.ACCENT); }
+    boolean premiumIcons() { return getUserConfig().isPremium(); }
+
+    void appearanceChanged() {
+        dirty = true;
+        readPalette();
+        for (Runnable update : recolor) update.run();
+    }
+
+    @Override public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        if (dirty) {
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                if (LaunchActivity.instance != null) LaunchActivity.instance.rebuildAllFragments(true);
+            });
+        }
     }
 
     private void plugins() { PluginManagerActivity.open(getParentActivity()); }
@@ -308,5 +338,6 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         recolor.clear();
         barContent = null;
         body = null;
+        appearance = null;
     }
 }

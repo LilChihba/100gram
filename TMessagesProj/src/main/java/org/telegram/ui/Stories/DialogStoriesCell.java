@@ -162,6 +162,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     ActionBarAnimatedSubtitleOverlayContainer subtitleOverlayContainer;
     ImageView telegramLogoView;
     private TextView homeBrandView;
+
+    public void setHomeBrand(String name) {
+        if (homeBrandView != null && !TextUtils.equals(name, homeBrandView.getText())) homeBrandView.setText(name);
+    }
     private View idleTitleView;
     ImageView emojiStatusView;
     AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable statusDrawable;
@@ -968,11 +972,13 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setTranslationX(lastViewRight);
             titleView.getDrawable().setRightPadding(lastViewRight - dp(12) + actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() * progress);
 
-            idleTitleView.setTranslationX(titleView.getTranslationX() + dp(1));
+            idleTitleView.setTranslationX(homeBrandView != null && org.telegram.ui.HundredAppearance.center
+                    ? Math.max(lastViewRight, (getWidth() - idleTitleView.getMeasuredWidth()) / 2f)
+                    : titleView.getTranslationX() + dp(1));
             idleTitleView.setTranslationY(bottomY - barOffset + dp(14 + FAKE_TOP_PADDING + 4.333f)
                     + translationOffset + (dp(22) - idleTitleView.getMeasuredHeight()) / 2f);
 
-            emojiStatusView.setTranslationX(titleView.getTranslationX() - dpf2(3.33f) + idleTitleView.getMeasuredWidth());
+            emojiStatusView.setTranslationX(idleTitleView.getTranslationX() - dpf2(4.33f) + idleTitleView.getMeasuredWidth());
             emojiStatusView.setTranslationY(bottomY - barOffset + dp(14 - 11 + FAKE_TOP_PADDING + 4.333f) + translationOffset);
 
             subtitleOverlayContainer.setTranslationX(titleView.getTranslationX());

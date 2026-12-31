@@ -357,6 +357,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             return;
         }
 
+        if (org.telegram.ui.HgIcons.useStaticTabs() && (tabAnimation == TabAnimation.CHATS || tabAnimation == TabAnimation.SETTINGS || tabAnimation == TabAnimation.CONTACTS)) {
+            imageView.setImageResource(tabAnimation == TabAnimation.CHATS ? R.drawable.msg_discussion :
+                    tabAnimation == TabAnimation.CONTACTS ? R.drawable.msg_contacts : R.drawable.msg_settings);
+            applyColors();
+            return;
+        }
         if (tabAnimation.iconStatic != -1) {
             imageView.setImageResource(tabAnimation.iconStatic);
             applyColors();
@@ -496,7 +502,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.tabAnimation = tabAnimation;
         tab.textView.setText(LocaleController.getString(stringRes));
         tab.checkPlayAnimation(false);
-        tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
+        tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, org.telegram.ui.HgNavigation.noLabels ? 12 : 4, 0, 0));
+        if (org.telegram.ui.HgNavigation.noLabels) {
+            tab.setContentDescription(tab.textView.getText());
+            tab.textView.setVisibility(GONE);
+        }
         tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
         tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
@@ -515,10 +525,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
         BackupImageView backupImageView = new BackupImageView(context);
         backupImageView.setForUserOrChat(user, avatarDrawable);
-        backupImageView.setRoundRadius(dp(11));
+        backupImageView.setRoundRadius(org.telegram.ui.HundredAppearance.round(11, dp(11), false));
         tab.backupImageView = backupImageView;
 
-        tab.addView(backupImageView, LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
+        tab.addView(backupImageView, LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, org.telegram.ui.HgNavigation.noLabels ? 13 : 5, 0, 0));
+        if (org.telegram.ui.HgNavigation.noLabels) {
+            tab.setContentDescription(tab.textView.getText());
+            tab.textView.setVisibility(GONE);
+        }
         tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
         tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
@@ -540,7 +554,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
         tab.checkPlayAnimation(false);
-        tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
+        tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, org.telegram.ui.HgNavigation.noLabels ? 12 : 4, 0, 0));
+        if (org.telegram.ui.HgNavigation.noLabels) {
+            tab.setContentDescription(tab.textView.getText());
+            tab.textView.setVisibility(GONE);
+        }
         tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
         tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
@@ -763,7 +781,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         avatarDrawable.setInfo(currentAccount, user);
         backupImageView.setForUserOrChat(user, avatarDrawable);
         backupImageView.setSize(-1, -1);
-        backupImageView.setRoundRadius(dp(11.33f));
+        backupImageView.setRoundRadius(org.telegram.ui.HundredAppearance.round(11, dp(11.33f), false));
         backupImageView.setLayoutParams(LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
         backupImageView.setColorFilter(null);
         needUpdateBackupViewColor = false;

@@ -631,6 +631,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private ActionBarPopupWindow.ActionBarPopupWindowLayout previewMenu;
 
     private AnimatorSet currentAnimation;
+    private final android.view.animation.Interpolator aospTransition = new android.view.animation.PathInterpolator(.4f,0f,.2f,1f);
     private DecelerateInterpolator decelerateInterpolator = new DecelerateInterpolator(1.5f);
     private OvershootInterpolator overshootInterpolator = new OvershootInterpolator(1.02f);
     private AccelerateDecelerateInterpolator accelerateDecelerateInterpolator = new AccelerateDecelerateInterpolator();
@@ -1681,7 +1682,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     public void onBackProgress(float t) {
         if (!predictiveInput) return;
-        final float dx = dp(56) * CubicBezierInterpolator.StandardDecelerate.getInterpolation(t);
+        final float dx = dp(56) * org.telegram.ui.HgNavigation.intensity / 100f * CubicBezierInterpolator.StandardDecelerate.getInterpolation(t);
         predictiveBackHasProgress = t > 0;
         containerView.setTranslationX(dx);
         setInnerTranslationX(dx);
@@ -1945,7 +1946,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     dt = 18;
                 }
                 lastFrameTime = newTime;
-                float duration = preview && open ? 190.0f : 150.0f;
+                float duration = preview && open ? 190.0f : org.telegram.ui.HgNavigation.transition==2 ? 330f : org.telegram.ui.HgNavigation.transition==1 ? 250f : 150.0f;
                 animationProgress += dt / duration;
                 if (animationProgress > 1.0f) {
                     animationProgress = 1.0f;
@@ -1988,7 +1989,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                     }
                 } else {
-                    interpolated = decelerateInterpolator.getInterpolation(animationProgress);
+                    if (org.telegram.ui.HgNavigation.transition==1) {
+                        interpolated = aospTransition.getInterpolation(animationProgress);
+                    } else if (org.telegram.ui.HgNavigation.transition==2) {
+                        interpolated = 1f-(float)(Math.exp(-7f*animationProgress)*Math.cos(6f*animationProgress));
+                    } else interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
                 if (open) {
                     float clampedInterpolated = MathUtils.clamp(interpolated, 0, 1);

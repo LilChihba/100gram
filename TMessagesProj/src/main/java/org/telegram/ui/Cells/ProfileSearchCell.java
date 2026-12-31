@@ -889,7 +889,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
             avatarImage.setImage(null, null, avatarDrawable, null, null, 0);
         }
 
-        avatarImage.setRoundRadius(ChatObject.isCommunity(chat) ? DrawableUtils.getCommunityCardDrawableRadius(dp(46)) : chat != null && chat.monoforum ? 0 : rectangularAvatar ? dp(10) : chat != null && chat.forum ? dp(16) : dp(23));
+        avatarImage.setRoundRadius(ChatObject.isCommunity(chat) ? DrawableUtils.getCommunityCardDrawableRadius(dp(46)) : chat != null && chat.monoforum ? 0 : rectangularAvatar ? dp(10) : org.telegram.ui.HundredAppearance.round(23, dp(16), chat != null && chat.forum));
         if (mask != 0) {
             boolean continueUpdate = false;
             if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0 && user != null || (mask & MessagesController.UPDATE_MASK_CHAT_AVATAR) != 0 && chat != null) {
@@ -1105,6 +1105,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
             avatarImage.draw(canvas);
             canvas.restore();
         } else if (user != null) {
+            avatarStoryParams.followAvatarCorners = org.telegram.ui.HundredAppearance.avatar != 28;
             StoriesUtilities.drawAvatarWithStory(user.id, canvas, avatarImage, avatarStoryParams);
         } else if (chat != null) {
             if (ChatObject.isCommunity(chat)) {
@@ -1113,6 +1114,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                     avatarStoryParams.originalAvatarRect.centerY(),
                     avatarStoryParams.originalAvatarRect.width());
             }
+            avatarStoryParams.followAvatarCorners = org.telegram.ui.HundredAppearance.avatar != 28;
             StoriesUtilities.drawAvatarWithStory(-chat.id, canvas, avatarImage, avatarStoryParams);
         } else {
             avatarImage.setImageCoords(avatarStoryParams.originalAvatarRect);

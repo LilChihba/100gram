@@ -721,6 +721,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     }
 
     public void setStrokeWidth(float strokeWidthTop, float strokeWidthBottom) {
+        if (org.telegram.ui.HundredAppearance.stroke == 1) strokeWidthTop = strokeWidthBottom = dpf2(1);
+        if (org.telegram.ui.HundredAppearance.stroke == 2) strokeWidthTop = strokeWidthBottom = 0;
         boundProps.strokeWidthTop = strokeWidthTop;
         boundProps.strokeWidthBottom = strokeWidthBottom;
         rimFromColors = null;

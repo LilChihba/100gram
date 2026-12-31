@@ -132,6 +132,9 @@ public class StoriesUtilities {
         int unreadState = 0;
         boolean showProgress = storiesController.isLoading(dialogId);
         boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId) && !params.isDialogStoriesCell;
+        if (isForum && org.telegram.ui.HundredAppearance.unified && !params.isDialogStoriesCell) {
+            isForum = false;
+        }
         if (params.drawHiddenStoriesAsSegments) {
             hasStories = storiesController.hasHiddenStories();
         }
@@ -223,6 +226,10 @@ public class StoriesUtilities {
             rectTmp.set(params.originalAvatarRect);
             rectTmp.inset(insetTo, insetTo);
             avatarImage.setImageCoords(rectTmp);
+        }
+        if (params.followAvatarCorners) {
+            params.avatarHalf = params.originalAvatarRect.width() * .5f - insetTo;
+            params.avatarCorner = Math.min(params.avatarHalf, avatarImage.getRoundRadius()[0]);
         }
         if (drawLive > 0) {
             canvas.saveLayerAlpha(
@@ -593,22 +600,58 @@ public class StoriesUtilities {
         }
     }
 
+    // Stroke outside the actual photo. Measure along the perimeter so every story
+    // keeps its own length, colour and gap even when the photo has square corners.
+    private static void storyArc(Canvas canvas, AvatarStoryParams params, Paint paint, float start, float sweep) {
+        if (!params.followAvatarCorners || params.avatarCorner >= params.avatarHalf) {
+            canvas.drawArc(rectTmp, start, sweep, false, paint);
+            return;
+        }
+        float half = rectTmp.width() * .5f;
+        float r = Math.max(0, Math.min(half, params.avatarCorner + half - params.avatarHalf));
+        if (Math.abs(sweep) >= 359.999f) {
+            canvas.drawRoundRect(rectTmp, r, r, paint);
+            return;
+        }
+        if (sweep < 0) { start += sweep; sweep = -sweep; }
+        float l=rectTmp.left, t=rectTmp.top, x=rectTmp.right, y=rectTmp.bottom;
+        Path path=forumRoundRectPath;
+        path.rewind();
+        path.moveTo(x,rectTmp.centerY());
+        path.lineTo(x,y-r);
+        if(r>0)path.arcTo(x-2*r,y-2*r,x,y,0,90,false);
+        path.lineTo(l+r,y);
+        if(r>0)path.arcTo(l,y-2*r,l+2*r,y,90,90,false);
+        path.lineTo(l,t+r);
+        if(r>0)path.arcTo(l,t,l+2*r,t+2*r,180,90,false);
+        path.lineTo(x-r,t);
+        if(r>0)path.arcTo(x-2*r,t,x,t+2*r,270,90,false);
+        path.close();
+        forumRoundRectPathMeasure.setPath(path,true);
+        float len=forumRoundRectPathMeasure.getLength();
+        float from=((start%360+360)%360)*len/360f, to=from+sweep*len/360f;
+        forumSegmentPath.rewind();
+        forumRoundRectPathMeasure.getSegment(from,Math.min(to,len),forumSegmentPath,true);
+        if(to>len)forumRoundRectPathMeasure.getSegment(0,to-len,forumSegmentPath,false);
+        canvas.drawPath(forumSegmentPath,paint);
+    }
+
     private static void drawProgress(Canvas canvas, AvatarStoryParams params, View view, Paint paint) {
         float len = 360 / (float) ANIMATION_SEGMENT_COUNT;
         params.updateProgressParams();
         view.invalidate();
 
         if (params.inc) {
-            canvas.drawArc(rectTmp, params.globalAngle, 360 * params.sweepAngle, false, paint);
+            storyArc(canvas, params, paint, params.globalAngle, 360 * params.sweepAngle);
         } else {
-            canvas.drawArc(rectTmp, params.globalAngle + 360, -360 * (params.sweepAngle), false, paint);
+            storyArc(canvas, params, paint, params.globalAngle + 360, -360 * (params.sweepAngle));
         }
 
         for (int i = 0; i < ANIMATION_SEGMENT_COUNT; i++) {
             float startAngle = i * len + 10;
             float endAngle = startAngle + len - 10;
             float segmentLen = endAngle - startAngle;
-            canvas.drawArc(rectTmp, params.globalAngle + startAngle, segmentLen, false, paint);
+            storyArc(canvas, params, paint, params.globalAngle + startAngle, segmentLen);
         }
     }
 
@@ -664,6 +707,10 @@ public class StoriesUtilities {
     private static final RectF forumRect = new RectF();
 
     private static void drawCircleInternal(Canvas canvas, View view, AvatarStoryParams params, Paint paint, boolean isForum) {
+        if (params.followAvatarCorners && params.avatarCorner < params.avatarHalf) {
+            storyArc(canvas, params, paint, params.progressToArc / 2f, 360 - params.progressToArc);
+            return;
+        }
         if (isForum) {
             forumRect.set(rectTmp);
             forumRect.inset(dp(0.5f), dp(0.5f));
@@ -683,6 +730,10 @@ public class StoriesUtilities {
     private static final Path forumSegmentPath = new Path();
 
     private static void drawSegment(Canvas canvas, RectF rectTmp, Paint paint, float startAngle, float endAngle, AvatarStoryParams params, boolean isForum) {
+        if (params.followAvatarCorners && params.avatarCorner < params.avatarHalf) {
+            storyArc(canvas, params, paint, startAngle, endAngle - startAngle);
+            return;
+        }
         if (isForum) {
             float r = rectTmp.height() * 0.32f;
             float rotateAngle = (((int)(startAngle)) / 90) * 90 + 90;
@@ -1240,6 +1291,9 @@ public class StoriesUtilities {
 
         public final boolean isStoryCell;
         public RectF originalAvatarRect = new RectF();
+        // Radius and half-width of the image after the story inset has been applied.
+        public boolean followAvatarCorners;
+        private float avatarCorner, avatarHalf;
         public float additionalInset;
 
         ButtonBounce buttonBounce;

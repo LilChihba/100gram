@@ -333,6 +333,8 @@ public class Weather {
     private static String cacheKey;
     private static State cacheValue;
 
+    public static void clearPillCache() { cacheValue = null; cacheKey = null; }
+
     public static State getCached() {
         return cacheValue;
     }

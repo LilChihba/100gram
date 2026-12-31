@@ -10,7 +10,7 @@ final class HundredGramChatPalette {
     static final int SELECTED = 0xFF88BFFF, LABEL = 0xFFCECECE;
 
     static boolean applies(boolean mainChats, Theme.ResourcesProvider override) {
-        if (!mainChats || override != null) return false;
+        if (!HundredAppearance.graphite || !mainChats || override != null) return false;
         // getCurrentTheme() is the DAY setting, not necessarily what the user sees.
         Theme.ThemeInfo active = Theme.getActiveTheme();
         if (active == null || (active != Theme.getTheme("Dark Blue") && active != Theme.getTheme("Night"))
