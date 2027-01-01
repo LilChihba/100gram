@@ -11,7 +11,7 @@ public final class HundredAppearance {
 
     public static boolean graphite = true, unified, snow, center, storiesHidden, fabHidden,
             searchHidden, mini, hideAll, sticky = true, themes = true, separate = true,
-            glass = true, forceBlur, material, systemFonts;
+            glass = true, messageMenuBlur = true, forceBlur, material, systemFonts;
     public static int avatar = 28, folders, counters, radius = 20, divider, stroke, mask = 7;
     public static String title = "";
     public static int titleMode;
@@ -32,6 +32,7 @@ public final class HundredAppearance {
         themes = p.getBoolean("hg.themes", true);
         separate = p.getBoolean("hg.separate", true);
         glass = p.getBoolean("hg.glass", true);
+        messageMenuBlur = p.getBoolean("hg.messageMenuBlur", true);
         forceBlur = p.getBoolean("hg.blur", false);
         material = p.getBoolean("hg.material", false);
         systemFonts = p.getBoolean("useSystemBoldFont", false);
