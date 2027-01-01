@@ -538,6 +538,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean[] drawSpoiler = new boolean[3];
 
     public ImageReceiver avatarImage = new ImageReceiver(this);
+    private ImageReceiver senderImage;
+    private AvatarDrawable senderPlaceholder;
+    private boolean drawSender;
     private PhotoBubbleClip bubbleClip;
     private AvatarDrawable avatarDrawable = new AvatarDrawable();
     private boolean animatingArchiveAvatar;
@@ -974,6 +977,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         attachedToWindow = false;
         reorderIconProgress = getIsPinned() && drawReorder ? 1.0f : 0.0f;
         avatarImage.onDetachedFromWindow();
+        if (senderImage != null) senderImage.onDetachedFromWindow();
         for (int i = 0; i < thumbImage.length; ++i) {
             thumbImage[i].onDetachedFromWindow();
         }
@@ -1005,6 +1009,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         avatarImage.onAttachedToWindow();
+        if (senderImage != null) senderImage.onAttachedToWindow();
         for (int i = 0; i < thumbImage.length; ++i) {
             thumbImage[i].onAttachedToWindow();
         }
@@ -1340,6 +1345,24 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         CharSequence messageString = "";
         CharSequence typingString = "";
         CharSequence messageNameString = null;
+        drawSender = false;
+        if (org.telegram.ui.HundredAppearance.mini && chat != null && message != null && !message.isOutOwner() && currentDialogFolderId == 0) {
+            long sender = message.getFromChatId();
+            TLRPC.User author = sender > 0 ? MessagesController.getInstance(currentAccount).getUser(sender) : null;
+            if (author != null) {
+                if (senderImage == null) {
+                    senderImage = new ImageReceiver(this);
+                    senderPlaceholder = new AvatarDrawable();
+                    if (isAttachedToWindow()) senderImage.onAttachedToWindow();
+                }
+                senderPlaceholder.setInfo(currentAccount, author);
+                senderImage.setCurrentAccount(currentAccount);
+                senderImage.setRoundRadius(org.telegram.ui.HundredAppearance.round(9, dp(9), false));
+                senderImage.setForUserOrChat(author, senderPlaceholder);
+                drawSender = true;
+            }
+        }
+        if (!drawSender && senderImage != null) senderImage.clearImage();
         CharSequence printingString = null;
         CharSequence buttonString = null;
         if (!isForumCell() && (isDialogCell || isTopic)) {
@@ -3781,7 +3804,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 avatarRadius = dp(28);
             }
 
-            avatarImage.setRoundRadius(avatarRadius);
+            avatarImage.setRoundRadius(org.telegram.ui.HundredAppearance.round(28, avatarRadius, avatarRadius != dp(28)));
         }
         if (!isTopic && (getMeasuredWidth() != 0 || getMeasuredHeight() != 0)) {
             rebuildLayout = true;
@@ -4835,11 +4858,18 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (isShareToStoryCell) {
                     storyParams.forceState = StoriesUtilities.STATE_HAS_UNREAD;
                 }
+                storyParams.followAvatarCorners = org.telegram.ui.HundredAppearance.avatar != 28
+                        && (chat == null || !chat.forum || org.telegram.ui.HundredAppearance.unified);
                 StoriesUtilities.drawAvatarWithStory(currentDialogId, canvas, avatarImage, storyParams);
                 if (storyParams.drawnLive) {
                     checkTtl();
                 }
                 storyParams.forceState = s;
+                if (drawSender && !storyParams.drawnLive) {
+                    senderImage.setImageCoords(storyParams.originalAvatarRect.right - dp(18),
+                            storyParams.originalAvatarRect.bottom - dp(18), dp(18), dp(18));
+                    senderImage.draw(canvas);
+                }
             }
 
             if (!insideCommunityList && (chat != null && chat.linked_community_id != 0 || user != null && user.linked_community_id != 0) && !drawCommunityAvatar && isDialogCell && !isDialogFolder()) {

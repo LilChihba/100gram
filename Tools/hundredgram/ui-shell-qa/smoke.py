@@ -809,10 +809,10 @@ class Lab:
             self.capture("appearance")
             tree = self.screen()
             check(not self.nodes(self.PLUGINS,tree), "Appearance did not open a separate page")
-            for n in tree.iter("node"):
-                check(n.get("checkable") != "true" and n.get("class") not in
-                      ("android.widget.Switch","android.widget.SeekBar","android.widget.ToggleButton"),
-                      "Appearance unexpectedly offers settings not implemented in this build")
+            check(any(n.get("class") == "android.widget.SeekBar" for n in tree.iter("node")),
+                  "Avatar slider missing")
+            check(any(n.get("checkable") == "true" for n in tree.iter("node")),
+                  "Appearance switches missing")
             self.back()
             self.wait(self.PLUGINS)
             self.wait(self.APPEARANCE)

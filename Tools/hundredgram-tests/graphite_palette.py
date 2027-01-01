@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import tempfile
 
+from graphite_fixture import write_fixture
+
 repo = Path(__file__).resolve().parents[2]
 root = repo / "TMessagesProj/src/main/java/org/telegram/ui"
 with tempfile.TemporaryDirectory() as tmp:
@@ -13,44 +15,45 @@ with tempfile.TemporaryDirectory() as tmp:
 package org.telegram.ui.hundredgram;
 public final class PluginRuntime { public static int color(int key) { return 0; } }
 """)
-    (p / "Theme.java").write_text("""
-package org.telegram.ui.ActionBar;
-public class Theme {
-    public interface ResourcesProvider { int getColor(int key); default ResourcesProvider getWindowsProvider(){return this;} }
-    public static final int key_windowBackgroundWhite=1,key_glass_targetMainTabs=2,key_glass_targetMainTopPanel=3,
-      key_glass_tabSelected=4,key_glass_tabSelectedText=5,key_actionBarTabActiveText=6,key_glass_tabUnselected=7,key_actionBarTabUnactiveText=8,
-      key_windowBackgroundGray=10,key_actionBarDefault=11,key_windowBackgroundWhiteBlackText=12,key_actionBarDefaultTitle=13,key_actionBarDefaultIcon=14,key_profile_title=15,key_windowBackgroundWhiteGrayText=16,key_windowBackgroundWhiteGrayText2=17,key_windowBackgroundWhiteGrayIcon=18,key_actionBarDefaultSubtitle=19,key_divider=20,key_listSelector=21,key_actionBarDefaultSelector=22,
-      key_graySection=100,key_dialogTextBlack=101,key_chats_name=102,key_windowBackgroundWhiteGrayText3=103,key_windowBackgroundWhiteGrayText4=104,key_windowBackgroundWhiteGrayText5=105,key_windowBackgroundWhiteGrayText6=106,key_windowBackgroundWhiteGrayText7=107,key_windowBackgroundWhiteGrayText8=108,key_windowBackgroundWhiteHintText=109,key_dialogTextGray=110,key_dialogTextGray2=111,key_dialogTextGray3=112,key_graySectionText=113,key_profile_tabText=114,key_chats_message=115,key_chats_date=116,key_settings_listSelector=117,key_windowBackgroundWhiteBlueText=118,key_windowBackgroundWhiteBlueText2=119,key_windowBackgroundWhiteBlueText3=120,key_windowBackgroundWhiteBlueText4=121,key_windowBackgroundWhiteBlueText5=122,key_windowBackgroundWhiteBlueText6=123,key_windowBackgroundWhiteBlueText7=124,key_windowBackgroundWhiteBlueIcon=125,key_windowBackgroundWhiteBlueHeader=126,key_windowBackgroundWhiteBlueButton=127,key_windowBackgroundWhiteValueText=128,key_windowBackgroundWhiteLinkText=129,key_windowBackgroundWhiteLinkSelection=130,key_chat_messageLinkIn=131,key_chat_linkSelectBackground=132,key_profile_tabSelectedText=133,key_text_RedRegular=134,key_avatar_nameInMessageGreen=135,key_emptyListPlaceholder=136,key_switchTrack=137,key_switchTrackChecked=138,key_switch2TrackChecked=139;
-    public static class ThemeAccent {
-      public Object info,overrideWallpaper,pathToFile; public boolean home=true;
-      public ThemeInfo parentTheme; public int id;
-    }
-    public static class ThemeInfo {
-      public Object info,pathToFile,overrideWallpaper; public ThemeAccent a=new ThemeAccent(); public String name;
-      public ThemeInfo(){this("Custom",4);}
-      public ThemeInfo(String n,int id){name=n;a.parentTheme=this;a.id=id;}
-      public ThemeAccent getAccent(boolean create){if(create)throw new AssertionError();return a;}}
-    public static ThemeInfo darkBlue=new ThemeInfo("Dark Blue",0),night=new ThemeInfo("Night",0),
-      blue=new ThemeInfo("Blue",99),day=new ThemeInfo("Day",9),arctic=new ThemeInfo("Arctic Blue",0),active;
-    public static ThemeInfo getTheme(String s) {
-        switch(s) {
-            case "Night": return night; case "Dark Blue": return darkBlue;
-            case "Blue": return blue; case "Day": return day; case "Arctic Blue": return arctic;
-            default: return null;
-        }
-    }
-    public static ThemeInfo getActiveTheme(){return active;}
-    // Mirrors upstream Theme.isHome(): original factory accent ID depends on the built-in theme.
-    public static boolean isHome(ThemeAccent a){
-        return a.home && (a.parentTheme==blue && a.id==99 || a.parentTheme==day && a.id==9 ||
-            (a.parentTheme==night || a.parentTheme==darkBlue) && a.id==0);
-    }
-    public static int getColor(int k, ResourcesProvider r){return r!=null?r.getColor(k):k;}
-}""")
+    write_fixture(p, root)
+    sheet = (root / "ActionBar/BottomSheet.java").read_text()
+    start = sheet.index("    private int resolveNavigationBarColor()")
+    resolve_bar = sheet[start:sheet.index("\n    }", start)+6]
+    assert sheet.count("backgroundPaint.setColor(resolveNavigationBarColor());") == 2
+    assert "blendARGB(color, resolveNavigationBarColor(), t)" in sheet
     (p / "Probe.java").write_text("""
 package org.telegram.ui;
+import org.telegram.ui.ActionBar.Theme;
 import static org.telegram.ui.ActionBar.Theme.*;
+class HundredAppearance { static boolean graphite = true; }
 public class Probe {
+    ResourcesProvider resourcesProvider;
+    int navBarColorKey=key_windowBackgroundGray, backgroundColorKey=key_dialogBackground, navBarColor=0xff121212;
+    Object themedBackgroundFilter=new Object();
+    class Shadow {
+        Object filter=themedBackgroundFilter;
+        Object getColorFilter(){return filter;}
+    }
+    Shadow shadowDrawable=new Shadow();
+    int getThemedColor(int key){return getColor(key,resourcesProvider);}
+""" + resolve_bar + """
+    void checkNavigation() {
+        expect(resolveNavigationBarColor()==0xff232323);
+        backgroundColorKey=key_dialogGiftsBackground;
+        expect(resolveNavigationBarColor()==0xff181818);
+        backgroundColorKey=key_dialogBackground;
+        shadowDrawable.filter=null;
+        expect(resolveNavigationBarColor()==0xff181818);
+        shadowDrawable.filter=themedBackgroundFilter;
+        resourcesProvider=k->777;
+        expect(resolveNavigationBarColor()==777);
+        resourcesProvider=null;
+        HundredAppearance.graphite=false;
+        expect(resolveNavigationBarColor()==key_windowBackgroundGray);
+        HundredAppearance.graphite=true;
+        navBarColorKey=-1;
+        expect(resolveNavigationBarColor()==navBarColor);
+    }
     static void expect(boolean a){if(!a)throw new AssertionError();}
     static int c(int k){return HundredGramChatPalette.color(true,null,k);}
     static int g(int k){return HundredGramGraphitePalette.color(null,k);}
@@ -76,11 +79,34 @@ public class Probe {
         }
         for(ThemeInfo info:new ThemeInfo[]{night,darkBlue}){
             active=info; expect(c(1)==0xff181818 && c(2)==0xff232323 && c(3)==0xff232323);
+            expect(colorsBeforeGraphite != null);
+            expect(colorsBeforeGraphite.get(key_windowBackgroundWhite, -1)==rawWhite);
+            expect(colorsBeforeGraphite.get(key_windowBackgroundGray, -1)==rawGray);
+            new Probe().checkNavigation();
             expect(c(5)==0xff88bfff && c(8)==0xffcecece && c(55)==55);
             expect(g(key_windowBackgroundGray)==0xff181818 && g(key_actionBarDefault)==0xff181818);
             expect(g(key_windowBackgroundWhite)==0xff232323 && g(key_windowBackgroundWhiteBlackText)==0xfff4f4f4);
             expect(g(key_windowBackgroundWhiteGrayText2)==0xffcecece && g(key_divider)==0xff383838);
             expect(g(55)==55); // unrelated bubble / message / wallpaper key
+            for(int key : new int[]{key_windowBackgroundGray, key_dialogBackgroundGray,
+                    key_dialogGiftsBackground, key_premiumGradientBackground1, key_premiumGradientBackground4,
+                    key_actionBarDefaultSubmenuSeparator}) {
+                expect(getColor(key, null)==0xff181818 && g(key)==getColor(key,null));
+            }
+            for(int key : new int[]{key_windowBackgroundWhite, key_dialogBackground,
+                    key_actionBarDefaultSubmenuBackground, key_graySection, key_glass_targetMainTopPanel,
+                    key_glass_targetMainTabs, key_chat_emojiPanelBackground, key_chat_messagePanelBackground}) {
+                expect(getColor(key, null)==0xff232323);
+                expect(getColor(key,HundredGramGraphitePalette.settings(null))==0xff232323);
+                expect(getColor(key,k->777)==777);
+            }
+            for(int key : new int[]{key_chat_wallpaper, key_chat_inBubble, key_chat_outBubble,
+                    key_premiumGradient1, key_starsGradient1}) expect(getColor(key,null)==key);
+            HundredAppearance.graphite=false;
+            fallback(key_windowBackgroundGray);
+            expect(g(key_dialogBackground)==key_dialogBackground && c(1)==1);
+            expect(colorsBeforeGraphite == null);
+            HundredAppearance.graphite=true;
             expect(!nativePlugin());
             // Exact failed AVD fixture, accent_current_darkblue.attheme=4. Also verify custom high IDs.
             info.a.id=4;expect(!HundredGramGraphitePalette.applies(null));expect(nativePlugin());info.a.id=0;
@@ -91,8 +117,8 @@ public class Probe {
             expect(p(true,false,null,key_windowBackgroundWhite)==0xff232323);
             expect(p(true,false,null,key_windowBackgroundWhiteBlackText)==0xfff4f4f4);
             expect(p(true,false,null,key_divider)==0xff383838);
-            expect(p(true,true,null,key_windowBackgroundWhite)==key_windowBackgroundWhite); // colored peer
-            expect(p(false,false,null,key_windowBackgroundGray)==key_windowBackgroundGray); // non-user
+            expect(p(true,true,null,key_windowBackgroundWhite)==0xff232323); // native fallback uses the global table
+            expect(p(false,false,null,key_windowBackgroundGray)==0xff181818); // non-user
             expect(p(true,false,k->999,key_windowBackgroundWhite)==999); // custom provider
             expect(p(true,false,null,55)==55);
             // Self and other user pages share the same body policy; a chat-derived provider
@@ -116,7 +142,7 @@ public class Probe {
             expect(HundredGramGraphitePalette.settings(custom)==custom);
             expect(HundredGramGraphitePalette.color(custom,key_windowBackgroundGray)==999);
             expect(local.getColor(key_windowBackgroundGray)==0xff181818 && local.getWindowsProvider()==null);
-            expect(HundredGramChatPalette.color(false,null,1)==1);
+            expect(HundredGramChatPalette.color(false,null,1)==0xff232323);
             expect(HundredGramChatPalette.color(true,k->123,1)==123);
             info.a.home=false;expect(c(2)==2); fallback(key_windowBackgroundGray);expect(nativePlugin());info.a.home=true;
             info.info=1;expect(c(1)==1);fallback(key_windowBackgroundGray);expect(nativePlugin());info.info=null;
@@ -132,8 +158,15 @@ public class Probe {
     }
 }""")
     javac = [shutil.which("javac")] if shutil.which("javac") else ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-    subprocess.run(javac + ["-d", tmp, str(p/"Theme.java"), str(p/"PluginRuntime.java"), str(root/"HundredGramChatPalette.java"), str(root/"HundredGramGraphitePalette.java"), str(p/"Probe.java")], check=True)
+    subprocess.run(javac + ["-d", tmp, str(p/"Theme.java"), str(p/"SparseIntArray.java"), str(p/"PluginRuntime.java"), str(root/"HundredGramChatPalette.java"), str(root/"HundredGramGraphitePalette.java"), str(p/"Probe.java")], check=True)
     subprocess.run(["java", "-cp", tmp, "org.telegram.ui.Probe"], check=True)
+
+theme_src = (root / "ActionBar/Theme.java").read_text()
+refresh = theme_src.split("public static void refreshThemeColors(boolean bg, boolean messages)", 1)[1]
+assert refresh.index("accent.fillAccentColors") < refresh.index("HundredGramGraphitePalette.applyTo(colors)") < refresh.index("currentColors = colors;") < refresh.index("applyCommonTheme();")
+assert "colorsBeforeGraphite != null ? colorsBeforeGraphite.clone() : currentColors" in theme_src
+assert "Theme.refreshThemeColors(false, true)" in (root / "AppearancePanel.java").read_text()
+print("Global graphite: direct reads, settings, sheets, menus, bars, gradients and toggle passed.")
 
 def luminance(rgb):
     x = [(rgb >> shift & 255) / 255.0 for shift in (16,8,0)]
@@ -145,7 +178,7 @@ a = contrast(0xcecece,0x232323)
 # Native selected glass adds a 9% blue selection overlay to the pill.
 b = contrast(0x88bfff,0x2c3137)
 assert min(a,b)>=4.5
-print("Chat palette: stock Night/Dark Blue only; custom/light/other fragment, wallpaper, accent and delegated providers preserved. Approximate text contrast %.1f:1 / %.1f:1." % (a,b))
+print("Chat palette: stock Night/Dark Blue only; custom/light, wallpaper, accent and delegated providers preserved. Approximate text contrast %.1f:1 / %.1f:1." % (a,b))
 
 assert contrast(0xf4f4f4,0x232323)>=4.5 and contrast(0xcecece,0x181818)>=4.5
 assert contrast(0xcecece,0x232323)>=4.5
@@ -237,8 +270,10 @@ assert "super(context, DataUsage2Activity.this.getResourceProvider())" in usage
 theme = (root / "ThemeActivity.java").read_text()
 assert "new ThemePreviewMessagesCell(context, parentLayout, 0)" in theme and "new ThemePreviewMessagesCell(mContext, parentLayout, 0)" in theme
 hub = (root / "HundredGramSettingsActivity.java").read_text()
-assert "palette[Tone.BACKGROUND.ordinal()] = HundredGramGraphitePalette.SURFACE" in hub
-assert "palette[Tone.SURFACE.ordinal()] = HundredGramGraphitePalette.CARD" in hub
+assert "int base = getThemedColor(Theme.key_windowBackgroundGray)" in hub
+assert "int white = getThemedColor(Theme.key_windowBackgroundWhite)" in hub
+assert "boolean dark = !HundredGramGraphitePalette.applies(getResourceProvider())" in hub
+assert "HundredGramGraphitePalette.SURFACE" not in hub and "HundredGramGraphitePalette.CARD" not in hub
 print("Uniform graphite: profile and direct/subordinate settings use #181818 roots, #232323 cards; native chat preview, hero and custom providers retained.")
 
 # Static nested UI types cannot dereference a nonexistent Activity.this. The folder

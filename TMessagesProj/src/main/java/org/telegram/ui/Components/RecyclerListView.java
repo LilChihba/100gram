@@ -3533,7 +3533,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
     public void setSections(int padding, float roundRadius, boolean topPadding) {
         final Utilities.CallbackReturn<View, Boolean> isSectionView =
-                view -> !(view instanceof TextInfoPrivacyCell || view instanceof ShadowSectionCell ||
+                view -> !(org.telegram.ui.HundredAppearance.separate && view instanceof org.telegram.ui.Cells.HeaderCell ||
+                        view instanceof TextInfoPrivacyCell || view instanceof ShadowSectionCell ||
                         view instanceof FiltersSetupActivity.HintInnerCell || view instanceof GraySectionCell ||
                         view instanceof CollapseTextCell) && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
         final Pair<Utilities.CallbackReturn<View, Boolean>, Utilities.CallbackReturn<Integer, Boolean>> callbacks =
@@ -3595,6 +3596,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         this.isViewTypeSection = isViewTypeSection;
         this.sectionPadding = padding;
         this.sectionTopPadding = topPadding;
+        if (roundRadius > 0) roundRadius = dp(org.telegram.ui.HundredAppearance.radius);
         this.sectionRadius = roundRadius;
         this.sectionRadiusTop = new float[] {
             roundRadius, roundRadius,

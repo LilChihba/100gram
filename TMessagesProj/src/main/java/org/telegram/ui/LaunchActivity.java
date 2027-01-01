@@ -265,6 +265,11 @@ import java.util.zip.ZipInputStream;
 import java.util.HashSet;
 
 public class LaunchActivity extends BasePermissionsActivity implements INavigationLayout.INavigationLayoutDelegate, NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate {
+    private final org.telegram.ui.HgIcons[] iconResources = new org.telegram.ui.HgIcons[1];
+    @Override public android.content.res.Resources getResources() {
+        return org.telegram.ui.HgIcons.wrap(super.getResources(), iconResources);
+    }
+
     public final static String EXTRA_FORCE_NOT_INTERNAL_APPS = "force_not_internal_apps";
     public final static String EXTRA_VOIP_ANSWER_TOKEN = "voip_answer_token";
     // only our own call notifications know it, so other apps can't answer calls via the exported activity
@@ -6828,6 +6833,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+        if (HgIcons.onResult(this,requestCode,resultCode,data)) return;
         if (GramWalletStorageAuth.onActivityResult(this, requestCode, resultCode)) return;
         if (requestCode == SCREEN_CAPTURE_REQUEST_CODE) {
             if (resultCode == Activity.RESULT_OK) {
@@ -7212,6 +7218,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (editorView != null) {
             editorView.destroy();
         }
+        IconPickerController.onDestroy();
         FloatingDebugController.onDestroy();
         AnimatedEmojiDrawable.dropGlobalEmojiCache();
         if (BuildConfig.DEBUG_PRIVATE_VERSION) {
@@ -8616,7 +8623,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     public boolean onBackPressed(boolean invoked) {
-        if (FloatingDebugController.onBackPressed(invoked)) {
+        if (IconPickerController.onBackPressed(invoked) || FloatingDebugController.onBackPressed(invoked)) {
             return false;
         }
         if (passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE) {

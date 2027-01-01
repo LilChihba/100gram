@@ -615,6 +615,8 @@ public class SharedConfig {
             allowBigEmoji = preferences.getBoolean("allowBigEmoji", true);
             useSystemEmoji = preferences.getBoolean("useSystemEmoji", false);
             useSystemBoldFont = preferences.getBoolean("useSystemBoldFont", false);
+            org.telegram.ui.HundredAppearance.load(preferences);
+            org.telegram.ui.HgNavigation.load(preferences);
             forceForumTabs = preferences.getBoolean("forceForumTabs", false);
             profileNewDesign = preferences.getBoolean("profileNewDesign", false);
             frameMetricsEnabled = preferences.getBoolean("frameMetricsEnabled", false);

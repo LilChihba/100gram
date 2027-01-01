@@ -1275,7 +1275,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         }
 }
 
-    private void openCameraScanActivity() {
+    protected void openCameraScanActivity() {
         CameraScanActivity.showAsSheet(SessionsActivity.this, false, CameraScanActivity.TYPE_QR_LOGIN, new CameraScanActivity.CameraScanActivityDelegate() {
 
             private TLObject response = null;

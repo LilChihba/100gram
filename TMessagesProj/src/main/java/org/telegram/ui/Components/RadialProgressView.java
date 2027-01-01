@@ -270,12 +270,24 @@ public class RadialProgressView extends View implements Theme.Colorable {
         int x = (getMeasuredWidth() - size) / 2;
         int y = (getMeasuredHeight() - size) / 2;
         cicleRect.set(x, y, x + size, y + size);
+        if (org.telegram.ui.HundredAppearance.md(0)) {
+            int alpha = progressPaint.getAlpha();
+            progressPaint.setAlpha(alpha / 6);
+            canvas.drawOval(cicleRect, progressPaint);
+            progressPaint.setAlpha(alpha);
+        }
         canvas.drawArc(cicleRect, radOffset, drawingCircleLenght = currentCircleLength, false, progressPaint);
         updateAnimation();
     }
 
     public void draw(Canvas canvas, float cx, float cy) {
         cicleRect.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy +  size / 2f);
+        if (org.telegram.ui.HundredAppearance.md(0)) {
+            int alpha = progressPaint.getAlpha();
+            progressPaint.setAlpha(alpha / 6);
+            canvas.drawOval(cicleRect, progressPaint);
+            progressPaint.setAlpha(alpha);
+        }
         canvas.drawArc(cicleRect, radOffset, drawingCircleLenght = currentCircleLength, false, progressPaint);
         updateAnimation();
     }

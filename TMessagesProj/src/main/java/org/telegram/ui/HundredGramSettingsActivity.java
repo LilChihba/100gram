@@ -33,7 +33,7 @@ import java.util.ArrayList;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
-/** Authenticated 100gram settings index; appearance is intentionally empty. */
+/** Authenticated 100gram settings and appearance. */
 public final class HundredGramSettingsActivity extends BaseFragment {
     private static final int MATCH = -1, WRAP = -2;
     private static final String PAGE = "hg_hub_page";
@@ -95,7 +95,7 @@ public final class HundredGramSettingsActivity extends BaseFragment {
     private void readPalette() {
         int base = getThemedColor(Theme.key_windowBackgroundGray);
         int white = getThemedColor(Theme.key_windowBackgroundWhite);
-        boolean dark = ColorUtils.calculateLuminance(base) < .24;
+        boolean dark = !HundredGramGraphitePalette.applies(getResourceProvider()) && ColorUtils.calculateLuminance(base) < .24;
         palette[Tone.BACKGROUND.ordinal()] = dark ? ColorUtils.blendARGB(base, Color.BLACK, .88f) : base;
         // A charcoal surface even for pure black custom themes, preserving a hint of their hue.
         palette[Tone.SURFACE.ordinal()] = dark ? ColorUtils.blendARGB(white, 0xFF202022, .78f) : white;
@@ -104,19 +104,12 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         palette[Tone.ACCENT.ordinal()] = getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader);
         palette[Tone.LINE.ordinal()] = getThemedColor(Theme.key_divider);
         palette[Tone.PRESS.ordinal()] = getThemedColor(Theme.key_listSelector);
-        if (HundredGramGraphitePalette.applies(getResourceProvider())) {
-            palette[Tone.BACKGROUND.ordinal()] = HundredGramGraphitePalette.SURFACE;
-            palette[Tone.SURFACE.ordinal()] = HundredGramGraphitePalette.CARD;
-            palette[Tone.INK.ordinal()] = HundredGramGraphitePalette.INK;
-            palette[Tone.SOFT.ordinal()] = HundredGramGraphitePalette.SOFT;
-            palette[Tone.LINE.ordinal()] = HundredGramGraphitePalette.LINE;
-            palette[Tone.PRESS.ordinal()] = HundredGramGraphitePalette.PRESS;
-        }
     }
 
     @Override public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
         readPalette();
+        if (appearance != null) appearance.refresh();
         for (Runnable update : recolor) update.run();
     }
 
@@ -143,6 +136,10 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         fragmentView = scroll;
         if (Build.VERSION.SDK_INT >= 28) scroll.setAccessibilityPaneTitle(page == Page.HOME ? context.getString(R.string.hg_hub_name) : getString(page.label));
         if (page == Page.HOME) home(context);
+        else {
+            appearance = new AppearancePanel(context, this);
+            body.addView(appearance, MATCH, WRAP);
+        }
         return fragmentView;
     }
 
@@ -223,6 +220,31 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         LinearLayout categories = card();
         action(categories, R.string.hg_hub_plugins, R.drawable.hg_plugin_mark, this::plugins);
         action(categories, Page.APPEARANCE.label, Page.APPEARANCE.icon, () -> open(Page.APPEARANCE));
+    }
+
+    private AppearancePanel appearance;
+    private boolean dirty;
+
+    int lookInk() { return color(Tone.INK); }
+    int lookSoft() { return color(Tone.SOFT); }
+    int lookSurface() { return color(Tone.SURFACE); }
+    int lookLine() { return color(Tone.LINE); }
+    int lookAccent() { return color(Tone.ACCENT); }
+    boolean premiumIcons() { return getUserConfig().isPremium(); }
+
+    void appearanceChanged() {
+        dirty = true;
+        readPalette();
+        for (Runnable update : recolor) update.run();
+    }
+
+    @Override public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        if (dirty) {
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                if (LaunchActivity.instance != null) LaunchActivity.instance.rebuildAllFragments(true);
+            });
+        }
     }
 
     private void plugins() { PluginManagerActivity.open(getParentActivity()); }
@@ -308,5 +330,6 @@ public final class HundredGramSettingsActivity extends BaseFragment {
         recolor.clear();
         barContent = null;
         body = null;
+        appearance = null;
     }
 }

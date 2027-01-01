@@ -614,6 +614,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     }
 
     public static boolean isShadow(int viewType) {
+        if (org.telegram.ui.HundredAppearance.separate && viewType == VIEW_TYPE_HEADER) return true;
         if (viewType >= UItem.factoryViewTypeStartsWith) {
             UItem.UItemFactory<?> factory = UItem.findFactory(viewType);
             return factory != null && factory.isShadow();

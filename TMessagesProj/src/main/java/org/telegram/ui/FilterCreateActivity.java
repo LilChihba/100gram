@@ -1158,6 +1158,10 @@ public class FilterCreateActivity extends BaseFragment {
         req.filter.title.text = newFilterName;
         req.filter.title.entities = newFilterNameEntities;
         req.filter.title_noanimate = newFilterNoanimate;
+        if (!TextUtils.isEmpty(filter.emoticon)) {
+            req.filter.flags |= 1 << 25;
+            req.filter.emoticon = filter.emoticon;
+        }
         if (newFilterColor < 0) {
             req.filter.flags &=~ 134217728;
             req.filter.color = 0;

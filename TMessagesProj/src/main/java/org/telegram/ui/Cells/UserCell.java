@@ -168,6 +168,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             protected void onDraw(Canvas canvas) {
                 if (storiable) {
                     storyParams.originalAvatarRect.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
+                    storyParams.followAvatarCorners = org.telegram.ui.HundredAppearance.avatar != 28;
                     StoriesUtilities.drawAvatarWithStory(dialogId, canvas, imageReceiver, storyParams);
                 } else {
                     super.onDraw(canvas);
@@ -182,7 +183,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                 return super.onTouchEvent(event);
             }
         };
-        avatarImageView.setRoundRadius(dp(24));
+        avatarImageView.setRoundRadius(org.telegram.ui.HundredAppearance.round(24, dp(24), false));
         addView(avatarImageView, LayoutHelper.createFrame(46, 46, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 0 : 7 + padding, 6, LocaleController.isRTL ? 7 + padding : 0, 0));
         setClipChildren(false);
 
@@ -753,7 +754,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
         }
 
         avatarImageView.setRoundRadius(isCommunity ? dp(46 * 20 / 72f) :
-                (currentChat != null && currentChat.forum ? dp(14) : dp(24)));
+                (org.telegram.ui.HundredAppearance.round(24, dp(14), currentChat != null && currentChat.forum)));
 
         ThemeBind.textColor(nameTextView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
     }

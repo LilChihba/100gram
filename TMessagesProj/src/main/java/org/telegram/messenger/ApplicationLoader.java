@@ -51,6 +51,11 @@ import java.io.File;
 import java.util.Locale;
 
 public class ApplicationLoader extends Application {
+    private final org.telegram.ui.HgIcons[] iconResources = new org.telegram.ui.HgIcons[1];
+    @Override public android.content.res.Resources getResources() {
+        return org.telegram.ui.HgIcons.wrap(super.getResources(), iconResources);
+    }
+
 
     public static ApplicationLoader applicationLoaderInstance;
 
@@ -338,6 +343,7 @@ public class ApplicationLoader extends Application {
             applicationContext = getApplicationContext();
         }
 
+        org.telegram.ui.HgIcons.initialize();
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
 
         try {

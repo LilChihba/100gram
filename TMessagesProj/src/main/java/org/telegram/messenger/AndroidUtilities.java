@@ -2519,6 +2519,11 @@ public class AndroidUtilities {
     }
 
     public static Typeface getTypeface(String assetPath) {
+        if (org.telegram.ui.HundredAppearance.systemFonts && assetPath != null && assetPath.startsWith("fonts/r") && !TYPEFACE_ROBOTO_MONO.equals(assetPath)) {
+            if (TYPEFACE_ROBOTO_EXTRA_BOLD.equals(assetPath)) return Typeface.DEFAULT_BOLD;
+            int style = assetPath.contains("italic") ? Typeface.ITALIC : Typeface.NORMAL;
+            return Typeface.create(assetPath.contains("medium") ? "sans-serif-medium" : "sans-serif", style);
+        }
         synchronized (typefaceCache) {
             if (!typefaceCache.containsKey(assetPath)) {
                 try {
@@ -3111,7 +3116,7 @@ public class AndroidUtilities {
     }
 
     public static boolean isTablet() {
-        return isTabletInternal() && !SharedConfig.forceDisableTabletMode;
+        return org.telegram.ui.HgNavigation.appliedTablet == 1 || org.telegram.ui.HgNavigation.appliedTablet == 0 && isTabletInternal() && !SharedConfig.forceDisableTabletMode;
     }
 
     public static boolean isFold() {
@@ -4440,6 +4445,11 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
         }
         String mimeType = message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT ? message.getMimeType() : null;
+        if (f.exists() && com.exteragram.messenger.pillstack.custom.CustomPillIO.isPillFile(message.getDocumentName())
+                && activity instanceof org.telegram.ui.LaunchActivity && org.telegram.ui.LaunchActivity.getLastFragment()!=null) {
+            com.exteragram.messenger.pillstack.custom.CustomPillIO.handleFile(org.telegram.ui.LaunchActivity.getLastFragment(),f.getAbsolutePath());
+            return true;
+        }
         return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict);
     }
 

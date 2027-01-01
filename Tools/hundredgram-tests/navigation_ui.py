@@ -56,12 +56,13 @@ for value in ["new NewsActivity(", "callsTabShown()", "newsFeedAllowed()", "INDE
     assert value not in shell
 assert "new CallLogActivity(" not in routes
 dialogs = (ui / "DialogsActivity.java").read_text()
-# The visible root title is the invariant local brand, not an ImageSpan
+# The visible root title is the custom title or the local brand, not an ImageSpan
 # hiding the replacement string beneath the upstream Telegram logo.
-assert "return isHundredGramChatSurface() ? context.getString(R.string.hundredgram_app_name) : null;" in dialogs
+assert "if (!isHundredGramChatSurface()) return null;" in dialogs
+assert "HgChatLabels.title(currentAccount, HundredAppearance.titleMode)" in dialogs
 assert "final String homeBrand = getHomeChatsBrandTitle(context);" in dialogs
 assert re.search(r"if \(homeBrand != null\) \{"
-                 r"[^}]*logoDrawable = null;\s*actionBar\.setTitle\(homeBrand, statusDrawable\);", dialogs)
+                 r"[^}]*logoDrawable = null;\s*if \(HundredAppearance.center\) actionBar\.centerTitle\(\);\s*actionBar\.setTitle\(homeBrand, statusDrawable\);", dialogs)
 assert re.search(r"new DialogStoriesCell\(context, this, currentAccount,\s*"
                  r"isArchive\(\) \? DialogStoriesCell.TYPE_ARCHIVE : DialogStoriesCell.TYPE_DIALOGS,\s*"
                  r"getHomeChatsBrandTitle\(context\)\) \{", dialogs)
@@ -165,7 +166,9 @@ assert "SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.stri
 brand = ET.parse(root / "res/values/hundredgram_brand.xml").getroot().find("string")
 assert brand.get("name") == "hundredgram_app_name" and brand.get("translatable") == "false" and brand.text == "100Gram"
 calls = (ui / "CallLogActivity.java").read_text()
-assert "presentFragment(new ContactsActivity(null))" in dialogs and "presentFragment(new CallLogActivity())" in dialogs
+menu = (ui / "HgNavigation.java").read_text()
+assert "HgNavigation.populate(this," in dialogs and "populate(host,out)" in menu
+assert "presentFragment(new ContactsActivity(null))" in menu and "presentFragment(new CallLogActivity())" in menu
 assert "GroupCallShowInMainTabs" not in calls and "HideCallTab" not in calls
 assert re.search(r"if \(!UserConfig.getInstance\(currentAccount\).isClientActivated\(\)\) \{\s*actionBarLayout.addFragmentToStack\(getClientNotActivatedFragment\(\),[^;]+;\s*\} else \{\s*MainTabsActivity", launch)
 # Root/header/search chrome must use local providers, never a global Theme override.

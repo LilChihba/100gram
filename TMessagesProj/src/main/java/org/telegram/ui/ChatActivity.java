@@ -6425,7 +6425,7 @@ public class ChatActivity extends BaseFragment implements
                         } else {
                             y += child.getHeight();
                         }
-                        int maxY = chatListView.getMeasuredHeight() - chatListView.getPaddingBottom();
+                        int maxY = HundredAppearance.sticky ? chatListView.getMeasuredHeight() - chatListView.getPaddingBottom() : Integer.MAX_VALUE;
                         boolean canUpdateTx = false;
                         if (mcell instanceof ChatMessageCell) {
                             final ChatMessageCell cmcell = (ChatMessageCell) mcell;
@@ -44773,6 +44773,7 @@ public class ChatActivity extends BaseFragment implements
         ThemeKey key = ThemeKey.of(theme);
         ChatThemeController chatThemeController = ChatThemeController.getInstance(currentAccount);
         chatThemeController.setDialogTheme(dialog_id, theme, false);
+        if (!HundredAppearance.themes) return;
 
         if (theme instanceof TLRPC.TL_chatThemeUniqueGift) {
             chatThemeController.putThemeIfNeeded(theme);
@@ -44888,8 +44889,8 @@ public class ChatActivity extends BaseFragment implements
             isDark = Theme.getActiveTheme().isDark();
             boolean setup = false;
             if (isThemeChangeAvailable(false)) {
-                chatTheme = ChatThemeController.getInstance(currentAccount).getDialogTheme(dialog_id);
-                wallpaper = ChatThemeController.getInstance(currentAccount).getDialogWallpaper(dialog_id);
+                chatTheme = HundredAppearance.themes ? ChatThemeController.getInstance(currentAccount).getDialogTheme(dialog_id) : null;
+                wallpaper = HundredAppearance.themes ? ChatThemeController.getInstance(currentAccount).getDialogWallpaper(dialog_id) : null;
                 if (chatTheme != null || wallpaper != null) {
                     setup = true;
                     setupChatTheme(chatTheme, wallpaper, false, true);

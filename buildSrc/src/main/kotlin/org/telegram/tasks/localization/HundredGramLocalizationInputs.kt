@@ -5,6 +5,8 @@ package org.telegram.tasks.localization
 object HundredGramLocalizationInputs {
     val splitNames = setOf(
         "hg_plugins.xml",
+        "hundredgram_appearance.xml",
+        "hundredgram_widgets.xml",
         "hundredgram_brand.xml",
         "hundredgram_drafts.xml",
         "hundredgram_hub.xml",

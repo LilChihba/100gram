@@ -50,11 +50,19 @@ assert "PluginManagerActivity.open(getParentActivity())" in hub
 assert "HOME(R.string.hg_hub_name, 0), APPEARANCE(R.string.hg_hub_appearance," in hub
 assert re.findall(r"^\s*action\(categories, ([^,]+),", hub, re.M) == [
     "R.string.hg_hub_plugins", "Page.APPEARANCE.label"]
-# Appearance opens its own empty screen; no preview controls or external links.
+# The appearance page owns its controls and both translations.
+assert "new AppearancePanel(context, this)" in hub
+panel = (ui / "AppearancePanel.java").read_text()
+keys = set(re.findall(r"R.string.(hg_look_\w+)", panel))
+assert all(f"hg_look_md{i}" in keys for i in range(8))
+for locale in ("values", "values-ru"):
+    strings = ET.parse(src / f"res/{locale}/hundredgram_appearance.xml").getroot()
+    assert {node.get("name") for node in strings if node.text} == keys
 assert "() -> open(Page.APPEARANCE)" in hub
 assert "if (page == Page.HOME) home(context);" in hub
+assert "Browser.openUrl" not in hub and "https://" not in hub
 assert not any(token in hub for token in (
-    "Browser.openUrl", "https://", "private void preview(", "private void group(",
+    "private void preview(", "private void group(",
     "hg_hub_ghost", "hg_hub_spy", "hg_hub_filters", "hg_hub_source",
     "hg_hub_docs", "hg_hub_custom_"))
 for bucket, appearance in (("values", "Appearance"), ("values-ru", "Внешний вид")):

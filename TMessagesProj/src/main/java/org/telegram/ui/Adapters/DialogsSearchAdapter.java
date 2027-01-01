@@ -1629,7 +1629,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 view = new ProfileSearchCell(mContext).showPremiumBlock(dialogsType == DialogsActivity.DIALOGS_TYPE_FORWARD);
                 break;
             case VIEW_TYPE_GRAY_SECTION:
-                view = new GraySectionCell(mContext);
+                view = new GraySectionCell(mContext, resourcesProvider);
                 break;
             case VIEW_TYPE_DIALOG_CELL:
             case VIEW_TYPE_PUBLIC_POST:

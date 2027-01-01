@@ -647,7 +647,10 @@ public class AvatarDrawable extends Drawable {
                 canvas.save();
                 canvas.rotate(-45, size / 2.0f, size / 2.0f);
             }
-            if (roundRadius > 0) {
+            if (avatarType == AVATAR_TYPE_ARCHIVED) {
+                float corner = size * .5f * org.telegram.ui.HundredAppearance.avatar / 28f;
+                canvas.drawRoundRect(0,0,size,size,corner,corner,backgroundPaint);
+            } else if (roundRadius > 0 || roundRadius == 0 && org.telegram.ui.HundredAppearance.avatar == 0 && !rotate45Background) {
                 AndroidUtilities.rectTmp.set(0, 0, size, size);
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, roundRadius, roundRadius, backgroundPaint);
             } else {
@@ -661,7 +664,9 @@ public class AvatarDrawable extends Drawable {
         if (avatarType == AVATAR_TYPE_ARCHIVED) {
             if (archivedAvatarProgress != 0) {
                 backgroundPaint.setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_avatar_backgroundArchived), alpha));
-                canvas.drawCircle(size / 2.0f, size / 2.0f, size / 2.0f * archivedAvatarProgress, backgroundPaint);
+                float inset = size * .5f * (1f - archivedAvatarProgress);
+                float corner = size * .5f * org.telegram.ui.HundredAppearance.avatar / 28f * archivedAvatarProgress;
+                canvas.drawRoundRect(inset, inset, size-inset, size-inset, corner, corner, backgroundPaint);
                 if (Theme.dialogs_archiveAvatarDrawableRecolored) {
                     Theme.dialogs_archiveAvatarDrawable.beginApplyLayerColors();
                     Theme.dialogs_archiveAvatarDrawable.setLayerColor("Arrow1", Theme.getNonAnimatedColor(Theme.key_avatar_backgroundArchived));
