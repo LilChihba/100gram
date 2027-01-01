@@ -32595,10 +32595,10 @@ public class ChatActivity extends BaseFragment implements
 
         // an on-chain offer's card has its Decline in this menu: a long press opens it too, not the selection mode
         final boolean onchainOfferCard = message.messageOwner != null && message.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer;
-        final boolean focusMenu = HundredAppearance.messageMenuBlur && v instanceof ChatMessageCell && !suggestEdit;
-        // A hold outside the bubble still starts Telegram's drag selection.
-        final boolean holdInside = focusMenu && longpress && (!listView || ((ChatMessageCell) v).isInsideBackground(x, y));
-        if (single || type < 2 || type == 20 || onchainOfferCard || holdInside) {
+        // A hold uses Telegram's native selection path, even when menu blur is enabled.
+        final boolean focusMenu = single && !longpress && !suggestEdit
+                && HundredAppearance.messageMenuBlur && v instanceof ChatMessageCell;
+        if (single || type < 2 || type == 20 || onchainOfferCard) {
             if (getParentActivity() == null) {
                 return false;
             }
@@ -32703,11 +32703,7 @@ public class ChatActivity extends BaseFragment implements
                 icons.add(R.drawable.msg_calendar2);
             }
 
-            final boolean canSelect = focusMenu && type >= 2 && type != 20 && !onchainOfferCard
-                    && !message.isSponsored() && !message.isEphemeral() && !message.isAnyGift()
-                    && message.type != MessageObject.TYPE_JOINED_CHANNEL
-                    && !(threadMessageObjects != null && threadMessageObjects.contains(message) && !isThreadChat());
-            if (options.isEmpty() && optionsView == null && !canSelect) {
+            if (options.isEmpty() && optionsView == null) {
                 return false;
             }
 
@@ -33766,24 +33762,6 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                if (canSelect) {
-                    if (!items.isEmpty()) {
-                        popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate),
-                                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
-                    }
-                    ActionBarMenuSubItem select = new FocusedMessageMenuItem(getParentActivity(), true, true, themeDelegate);
-                    select.setMinimumWidth(dp(232));
-                    select.setTextAndIcon(getString(R.string.Select), R.drawable.msg_select);
-                    select.setOnClickListener(clicked -> {
-                        closeMenu();
-                        if (((ChatMessageCell) v).getMessageObject() == message && !actionBar.isActionModeShowed()) {
-                            selectedObject = null;
-                            selectedObjectGroup = null;
-                            beginMessageSelection(message, listView);
-                        }
-                    });
-                    popupLayout.addView(select);
-                }
                 if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.video_processing_pending) {
                     popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                     FrameLayout layout = new FrameLayout(getParentActivity());
@@ -34127,10 +34105,6 @@ public class ChatActivity extends BaseFragment implements
             ItemOptions.setGapBackgroundColor(popupLayout, Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), 0.06f));
 
             int popupX = v.getLeft() + (int) x - scrimPopupContainerLayout.getMeasuredWidth() + backgroundPaddings.left - AndroidUtilities.dp(28);
-            if (focusMenu) {
-                popupX = (int) v.getX() + ((ChatMessageCell) v).getBackgroundDrawableLeft()
-                        - dp(isReactionsAvailable ? 24 : 8);
-            }
             if (popupX < AndroidUtilities.dp(6)) {
                 popupX = AndroidUtilities.dp(6);
             } else if (popupX > chatListView.getMeasuredWidth() - AndroidUtilities.dp(6) - scrimPopupContainerLayout.getMeasuredWidth()) {
@@ -34168,34 +34142,63 @@ public class ChatActivity extends BaseFragment implements
                 popupY = inBubbleMode ? 0 : AndroidUtilities.statusBarHeight;
             }
             int menuBottom = maxY + height;
-            if (focusMenu && !isInsideContainer) {
-                int top = (int) (chatListView.getY() + v.getY());
+            if (focusMenu) {
+                // Use the same coordinates for the window and the bubble, including the status bar.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    scrimPopupWindow.setIsLaidOutInScreen(true);
+                } else {
+                    scrimPopupWindow.setLayoutInScreen(true);
+                }
+                Rect visible = new Rect();
+                chatListView.getWindowVisibleDisplayFrame(visible);
+                int[] location = new int[2];
+                chatListView.getLocationOnScreen(location);
+                int left = Math.max(visible.left, location[0]) + dp(6);
+                int right = Math.min(visible.right, location[0] + chatListView.getWidth()) - dp(6);
+                minY = Math.max(visible.top, location[1]) + dp(8);
+                menuBottom = Math.min(visible.bottom, location[1] + chatListView.getHeight()) - dp(8);
+                v.getLocationOnScreen(location);
+                int bubbleLeft = location[0] + ((ChatMessageCell) v).getBackgroundDrawableLeft();
+                popupX = Math.max(left, Math.min(bubbleLeft - dp(isReactionsAvailable ? 24 : 8),
+                        right - scrimPopupContainerLayout.getMeasuredWidth()));
+                int top = location[1];
                 int bottom = top + v.getHeight();
                 MessageObject.GroupedMessages album = ((ChatMessageCell) v).getCurrentMessagesGroup();
                 if (album != null) {
                     for (int i = 0; i < chatListView.getChildCount(); i++) {
                         View other = chatListView.getChildAt(i);
                         if (other instanceof ChatMessageCell && ((ChatMessageCell) other).getCurrentMessagesGroup() == album) {
-                            int otherTop = (int) (chatListView.getY() + other.getY());
-                            top = Math.min(top, otherTop);
-                            bottom = Math.max(bottom, otherTop + other.getHeight());
+                            other.getLocationOnScreen(location);
+                            top = Math.min(top, location[1]);
+                            bottom = Math.max(bottom, location[1] + other.getHeight());
                         }
                     }
                 }
-                int spaceBelow = menuBottom - bottom;
-                int spaceAbove = top - minY;
+                int gap = dp(6);
+                int spaceBelow = menuBottom - bottom - gap;
+                int spaceAbove = top - gap - minY;
                 int menuHeight = scrimPopupContainerLayout.getMeasuredHeight();
-                // Constrain the scrollable menu to the roomier side for long action lists.
-                if (spaceBelow >= menuHeight || (spaceBelow >= spaceAbove && spaceBelow >= dp(176))) {
-                    popupY = bottom;
-                } else if (spaceAbove >= Math.min(menuHeight, dp(176))) {
-                    menuBottom = top;
-                    popupY = Math.max(minY, top - menuHeight);
+                int minimum = Math.min(menuHeight, dp(176));
+                if (spaceBelow >= menuHeight || (spaceBelow >= spaceAbove && spaceBelow >= minimum)) {
+                    popupY = bottom + gap;
+                } else if (spaceAbove >= minimum) {
+                    menuBottom = top - gap;
+                    popupY = Math.max(minY, menuBottom - menuHeight);
+                } else {
+                    // For a viewport-sized message, keep the touched line visible where possible.
+                    v.getLocationOnScreen(location);
+                    int touchY = Math.max(minY, Math.min(menuBottom, location[1] + (int) y));
+                    if (touchY - minY > menuBottom - touchY) {
+                        menuBottom = Math.max(minY + 1, touchY - dp(24));
+                        popupY = Math.max(minY, menuBottom - menuHeight);
+                    } else {
+                        popupY = Math.min(menuBottom - 1, touchY + dp(24));
+                    }
                 }
             }
             final int finalPopupX = scrimPopupX = popupX;
             final int finalPopupY = scrimPopupY = popupY;
-            scrimPopupContainerLayout.setMaxHeight(menuBottom - popupY);
+            scrimPopupContainerLayout.setMaxHeight(Math.max(1, menuBottom - popupY));
             ReactionsContainerLayout finalReactionsLayout = reactionsLayout;
             Runnable showMenu = () -> {
                 if (scrimPopupWindow == null || fragmentView == null || scrimPopupWindow.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
@@ -34236,10 +34239,6 @@ public class ChatActivity extends BaseFragment implements
             return true;
         }
 
-        return beginMessageSelection(message, listView);
-    }
-
-    private boolean beginMessageSelection(MessageObject message, boolean listView) {
         if (chatActivityEnterView != null && (chatActivityEnterView.isRecordingAudioVideo() || chatActivityEnterView.isRecordLocked())) {
             return false;
         }

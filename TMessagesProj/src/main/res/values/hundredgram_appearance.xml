@@ -52,8 +52,8 @@
     <string name="hg_look_glints">Highlights</string>
     <string name="hg_look_glass">Glass message menu</string>
     <string name="hg_look_glass_note">Use frosted glass for message menus and reactions.</string>
-    <string name="hg_look_message_blur">Blur behind messages</string>
-    <string name="hg_look_message_blur_note">Touch and hold a message to open its menu and blur the chat. Tap Select for multiple messages.</string>
+    <string name="hg_look_message_blur">Blur behind the message menu</string>
+    <string name="hg_look_message_blur_note">Tap a message to open its menu with a blurred background. Touch and hold to select messages without blur.</string>
     <string name="hg_look_force">Force blur</string>
     <string name="hg_look_force_note">Apply blur to all themes, overriding their default settings.</string>
     <string name="hg_look_md0">Loading indicators</string>

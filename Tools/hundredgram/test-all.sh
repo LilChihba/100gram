@@ -6,6 +6,7 @@ bash Tools/hundredgram/runtime-test/run.sh
 python3 Tools/hundredgram/runtime-test/blur.py
 bash Tools/100gram-tests/https/run.sh
 python3 Tools/hundredgram-tests/manager_ui.py
+python3 Tools/hundredgram-tests/message_menu.py
 python3 Tools/hundredgram-tests/navigation_ui.py
 python3 Tools/hundredgram-tests/graphite_palette.py
 python3 Tools/hundredgram/test_examples_brand.py
