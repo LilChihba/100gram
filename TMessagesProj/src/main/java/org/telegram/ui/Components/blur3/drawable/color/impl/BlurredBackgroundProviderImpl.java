@@ -14,6 +14,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProviderThemed;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 
@@ -162,6 +163,21 @@ public class BlurredBackgroundProviderImpl {
                 .setShadowColor(0, 0)
                 .setStrokeWidth(1, 1)
                 .build();
+    }
+
+    public static BlurredBackgroundColorProviderThemed chatInputField(int account, Theme.ResourcesProvider provider) {
+        return new BlurredBackgroundColorProviderThemed(provider, Theme.key_chat_messagePanelBackground) {
+            @Override
+            public int getBackgroundColor() {
+                final int tint = Theme.getColor(Theme.key_chat_messagePanelBackground, provider);
+                if (!org.telegram.ui.HundredAppearance.glass || !checkBlurEnabled(account, provider)) {
+                    return ColorUtils.setAlphaComponent(tint, 255);
+                }
+                // The glass engine samples the chat behind the field. Only tint the backdrop,
+                // leaving the caret, typed text, attachments and voice controls fully opaque.
+                return ColorUtils.setAlphaComponent(tint, isDark() ? 146 : 204);
+            }
+        }.setCompactOutlineKey(Theme.key_chat_compact_inputGlassOutline);
     }
 
     public static BlurredBackgroundProvider bottomPanelChatActivity(Theme.ResourcesProvider resourcesProvider) {

@@ -206,6 +206,16 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private boolean glassMode;
     private boolean glassOnlyBack;
     private boolean glassModeIsForum;
+    private int glassTitleRadius = -1;
+
+    public void setGlassTitleRadius(int radius) {
+        glassTitleRadius = radius;
+        if (glassDrawable != null) {
+            glassDrawable.setRadius(lerp((float) radius, dp(23), searchFieldVisibleAlpha));
+            invalidate();
+        }
+    }
+
 
     private ChatAvatarContainer chatAvatarContainer;
     public boolean doNotDrawCenterGlass;
@@ -1372,7 +1382,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         alphaUpdate.addUpdateListener(anm -> {
             searchFieldVisibleAlpha = (float) anm.getAnimatedValue();
 
-            if (glassDrawable != null && glassModeIsForum) {
+            if (glassDrawable != null && glassTitleRadius >= 0) {
+                setGlassTitleRadius(glassTitleRadius);
+            } else if (glassDrawable != null && glassModeIsForum) {
                 final float r1 = dp(23);
                 final float r2 = lerp(dp(18.33f), dp(23), searchFieldVisibleAlpha);
                 glassDrawable.setRadius(r2, r1, r1, r2);
