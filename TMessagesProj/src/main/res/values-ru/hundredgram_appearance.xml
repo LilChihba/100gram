@@ -52,6 +52,8 @@
     <string name="hg_look_glints">Блики</string>
     <string name="hg_look_glass">Стеклянное меню сообщения</string>
     <string name="hg_look_glass_note">Меню сообщения и панель реакций становятся матовым стеклом.</string>
+    <string name="hg_look_message_blur">Размытие при выделении сообщения</string>
+    <string name="hg_look_message_blur_note">Удерживайте сообщение, чтобы открыть меню и размыть фон чата. Для выбора нескольких сообщений нажмите «Выбрать».</string>
     <string name="hg_look_force">Принудительное размытие</string>
     <string name="hg_look_force_note">Эффекты размытия будут применяться ко всем темам, переопределяя их стандартные настройки.</string>
     <string name="hg_look_md0">Индикаторы загрузки</string>

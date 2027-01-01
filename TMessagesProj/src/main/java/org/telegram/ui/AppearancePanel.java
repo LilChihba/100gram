@@ -155,6 +155,7 @@ final class AppearancePanel extends LinearLayout {
         section(R.string.hg_look_blur);
         choice(R.string.hg_look_stroke, "stroke", stroke, R.string.hg_look_glints, R.string.hg_look_line, R.string.hg_look_none);
         toggle(R.string.hg_look_glass, "glass", glass, R.string.hg_look_glass_note);
+        toggle(R.string.hg_look_message_blur, "messageMenuBlur", messageMenuBlur, R.string.hg_look_message_blur_note);
         toggle(R.string.hg_look_force, "blur", forceBlur);
         note(R.string.hg_look_force_note);
 

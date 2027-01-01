@@ -47,7 +47,16 @@ public class Probe implements SharedPreferences, SharedPreferences.Editor {
     public static void main(String[] args) {
         Probe prefs = new Probe();
         load(prefs);
-        assert graphite && themes && sticky && !hideAll;
+        assert graphite && themes && sticky && !hideAll && messageMenuBlur;
+        save("messageMenuBlur",false);
+        save("blur",true);
+        assert !messageMenuBlur && forceBlur && glass;
+        load(new Probe());
+        assert messageMenuBlur;
+        load(prefs);
+        assert !messageMenuBlur;
+        save("messageMenuBlur",true);
+        assert prefs.getBoolean("hg.messageMenuBlur",false);
         assert round(28,56,false)==56;
         save("avatar",0);
         assert round(28,56,false)==0 && round(28,32,true)==32;
